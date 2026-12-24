@@ -16,12 +16,45 @@
       this.canvas = canvas;
       this.ready = false;
       this.walkPhase = 0;
+      this.walkBlend = 0;
       this.idleTime = 0;
       this.prevScroll = 0;
       this.heartParticles = [];
       this.breathPuffs = [];
+      this.footprints = [];
+      this.footprintCursor = 0;
+      this.prevStrideSign = 1;
+      this.lastPrintDist = 0;
       this.blinkTimer = 2.6;
       this.blinkProgress = 0;
+
+      // Real-time 3D kinematic & spring-pendulum physics state
+      this.phys = {
+        initialized: false,
+        x: 0,
+        y: -0.64,
+        z: 0.45,
+        rotY: Math.PI,
+        scale: 0.48,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        vRotY: 0,
+        leanX: 0,
+        leanZ: 0,
+        // Damped pendulum for the girl's hanging golden lantern
+        lanternAx: 0,
+        lanternVx: 0,
+        lanternAz: 0,
+        lanternVz: 0,
+        // Spring-damper for scarves, hat pom-pom & braided pigtails
+        scarfA: 0,
+        scarfV: 0,
+        hatBounce: 0,
+        hatBounceV: 0,
+        braidSway: 0,
+        braidSwayV: 0
+      };
 
       if (!window.THREE || !canvas) return;
 
@@ -32,6 +65,7 @@
         this.buildCouple();
         this.initFloatingHearts();
         this.initWinterBreath();
+        this.initSnowFootprints();
         this.resize();
         this.ready = true;
       } catch (err) {
@@ -56,7 +90,8 @@
         antialias: true,
         powerPreference: 'high-performance'
       });
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      const isMob = w < 640;
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMob ? 1.5 : 2));
       this.renderer.setSize(w, h, false);
       this.renderer.outputEncoding = THREE.sRGBEncoding;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -171,12 +206,35 @@
       pctx.fillRect(0, 0, 64, 64);
       const breathSprite = new THREE.CanvasTexture(puffCanvas);
 
+      // 5. Soft indented snow boot footprint texture
+      const fpCanvas = document.createElement('canvas');
+      fpCanvas.width = 64;
+      fpCanvas.height = 96;
+      const fctx = fpCanvas.getContext('2d');
+      // Subtle snow rim highlight around depression
+      fctx.fillStyle = 'rgba(244, 252, 255, 0.35)';
+      fctx.beginPath();
+      fctx.ellipse(32, 48, 22, 36, 0, 0, Math.PI * 2);
+      fctx.fill();
+      // Cool winter-blue shaded boot depression (sole + heel)
+      const fpg = fctx.createRadialGradient(32, 42, 4, 32, 48, 30);
+      fpg.addColorStop(0, 'rgba(64, 96, 134, 0.68)');
+      fpg.addColorStop(0.65, 'rgba(92, 126, 164, 0.42)');
+      fpg.addColorStop(1, 'rgba(120, 154, 190, 0)');
+      fctx.fillStyle = fpg;
+      fctx.beginPath();
+      fctx.ellipse(32, 36, 16, 20, 0, 0, Math.PI * 2);
+      fctx.ellipse(32, 66, 13, 14, 0, 0, Math.PI * 2);
+      fctx.fill();
+      const footprintTex = new THREE.CanvasTexture(fpCanvas);
+
       return {
         woolBump,
         boyScarfMap: makeScarfTex('#c41926', '#f5e6c4', '#ffd875'),
         girlScarfMap: makeScarfTex('#f4d68c', '#b81a26', '#ffffff'),
         glowSprite,
-        breathSprite
+        breathSprite,
+        footprintTex
       };
     }
 
@@ -870,39 +928,242 @@
       }
     }
 
+    /* Recycled 3D Snow Footprints stamped behind the boy & girl as they walk up the path */
+    initSnowFootprints() {
+      const THREE = window.THREE;
+      const geo = new THREE.PlaneGeometry(0.11, 0.16);
+      for (let i = 0; i < 20; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          map: this.textures.footprintTex,
+          transparent: true,
+          depthWrite: false,
+          opacity: 0
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.rotation.x = -Math.PI * 0.5;
+        mesh.visible = false;
+        this.scene.add(mesh);
+        this.footprints.push({ mesh, age: 99, baseOpacity: 0 });
+      }
+    }
+
+    stampFootprint(wx, wy, wz, rotY, scale) {
+      const slot = this.footprints[this.footprintCursor % this.footprints.length];
+      this.footprintCursor++;
+      slot.mesh.position.set(wx, wy + 0.015, wz);
+      slot.mesh.rotation.set(-Math.PI * 0.5, 0, rotY);
+      slot.mesh.scale.setScalar(scale * 1.15);
+      slot.mesh.visible = true;
+      slot.age = 0;
+      slot.baseOpacity = 0.78;
+      slot.mesh.material.opacity = 0.78;
+    }
+
     resize() {
       if (!this.renderer || !this.camera) return;
       const w = window.innerWidth;
       const h = window.innerHeight;
+      const isMob = w < 640;
       this.camera.aspect = w / Math.max(1, h);
-      this.camera.fov = w < 640 ? 44 : 36;
+      this.camera.fov = isMob ? 44 : 36;
       this.camera.updateProjectionMatrix();
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMob ? 1.5 : 2));
       this.renderer.setSize(w, h, false);
     }
 
-    update(dt, smoothScroll, lightLevel, candleFocus, candleState) {
+    /* Helper: compute smooth target pose along the 4-stage house entrance path */
+    computeTargetPose(smoothScroll, doorOpen, isMobile) {
+      const clamp01 = (v) => Math.max(0, Math.min(1, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const smooth = (t) => t * t * (3 - 2 * t);
+      const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+
+      // Subtle 2-step wooden porch stair lift between p=0.22 and p=0.31
+      const step1 = smooth(clamp01((smoothScroll - 0.22) / 0.035));
+      const step2 = smooth(clamp01((smoothScroll - 0.265) / 0.035));
+      const stairElevation = (step1 + step2) * (isMobile ? 0.075 : 0.065);
+      // Slight knee-lift indicator during stair climbing
+      const stairActivity =
+        Math.sin(clamp01((smoothScroll - 0.22) / 0.035) * Math.PI) +
+        Math.sin(clamp01((smoothScroll - 0.265) / 0.035) * Math.PI);
+
+      let targetX = 0;
+      let targetY = isMobile ? -0.64 : -0.44;
+      let targetZ = 0.45;
+      let targetRotY = Math.PI;
+      let targetScale = isMobile ? 0.47 : 0.53;
+      let stepLiftFactor = 0;
+
+      if (smoothScroll < 0.29) {
+        // PHASE A & B: Walk down snowy path -> climb 2 porch steps -> pause naturally at closed door!
+        const tWalk = smooth(clamp01(smoothScroll / 0.24));
+        const tPorch = smooth(clamp01((smoothScroll - 0.24) / 0.05));
+        targetX = 0;
+        targetY = lerp(isMobile ? -0.64 : -0.44, isMobile ? -0.34 : -0.18, tWalk) + stairElevation;
+        targetZ = lerp(0.45, -0.78, tWalk) - tPorch * 0.14;
+        // Face directly ahead toward the front door with subtle natural path curve
+        targetRotY = Math.PI;
+        targetScale = lerp(isMobile ? 0.47 : 0.53, isMobile ? 0.52 : 0.58, tWalk);
+        stepLiftFactor = stairActivity;
+      } else if (smoothScroll < 0.56) {
+        // PHASE C: Wait briefly until doors crack open, then step smoothly THROUGH the open doorway!
+        // Gate forward penetration smoothly on physical doorOpen angle so they NEVER clip closed doors!
+        const entryProgress = smooth(clamp01((smoothScroll - 0.30) / 0.16));
+        const doorClearance = smooth(clamp01((doorOpen - 0.08) / 0.55));
+        const passThrough = entryProgress * (0.25 + 0.75 * doorClearance);
+        const indoorTurn = smooth(clamp01((smoothScroll - 0.43) / 0.13));
+
+        targetX = 0;
+        // Step over threshold onto cozy living room floor
+        const porchY = (isMobile ? -0.34 : -0.18) + (isMobile ? 0.15 : 0.13);
+        const floorY = isMobile ? -0.74 : -0.44;
+        targetY = lerp(porchY, floorY, easeOut(indoorTurn));
+
+        // Walk forward deep through the doorway (-0.92 -> -1.45), then camera settles inside (+0.58)
+        const throughZ = lerp(-0.92, -1.42, passThrough);
+        targetZ = lerp(throughZ, 0.58, indoorTurn);
+
+        // Keep facing inward while walking through doorway; turn around gracefully only once inside!
+        targetRotY = lerp(Math.PI, 0.04, indoorTurn);
+        targetScale = lerp(isMobile ? 0.52 : 0.58, isMobile ? 0.55 : 0.64, indoorTurn);
+        stepLiftFactor = Math.sin(passThrough * Math.PI) * 0.35;
+      } else if (smoothScroll < 0.78) {
+        // PHASE D: Standing comfortably together in the cozy living room below the holiday cards
+        const t = smooth(clamp01((smoothScroll - 0.56) / 0.22));
+        targetX = lerp(0, isMobile ? -0.04 : -0.08, t);
+        targetY = isMobile ? -0.75 : -0.44;
+        targetZ = 0.58;
+        targetRotY = 0.04;
+        targetScale = isMobile ? 0.55 : 0.64;
+      } else {
+        // PHASE E: Walk gently aside to lower-left beside tree, turning affectionately to watch the candle
+        const t = smooth(clamp01((smoothScroll - 0.78) / 0.16));
+        targetX = lerp(isMobile ? -0.04 : -0.08, isMobile ? -0.52 : -1.25, t);
+        targetY = lerp(isMobile ? -0.75 : -0.44, isMobile ? -0.68 : -0.36, t);
+        targetZ = lerp(0.58, 0.50, t);
+        targetRotY = lerp(0.04, 0.62, t);
+        targetScale = lerp(isMobile ? 0.55 : 0.64, isMobile ? 0.45 : 0.64, t);
+      }
+
+      return { targetX, targetY, targetZ, targetRotY, targetScale, stepLiftFactor };
+    }
+
+    update(dt, smoothScroll, lightLevel, candleFocus, candleState, doorOpen = 0) {
       if (!this.ready) return;
 
-      this.idleTime += dt;
-      const scrollDelta = Math.abs(smoothScroll - this.prevScroll);
+      const safeDt = Math.max(0.001, Math.min(0.05, dt));
+      this.idleTime += safeDt;
+      const scrollDir = smoothScroll >= this.prevScroll ? 1 : -1;
+      const scrollSpeed = Math.abs(smoothScroll - this.prevScroll) / safeDt;
       this.prevScroll = smoothScroll;
 
       const isMobile = window.innerWidth < 640;
+      const clamp01 = (v) => Math.max(0, Math.min(1, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
 
-      // Walking speed driven smoothly by scroll + gentle stroll on exterior snowy path
-      const scrollingWalk = Math.min(1, scrollDelta * 95);
-      const ambientWalk = smoothScroll < 0.48 ? 0.26 : 0;
-      const walkEnergy = Math.max(scrollingWalk, ambientWalk);
+      // 1. Compute target pose & integrate smooth damped 3D body kinematics (momentum + inertia!)
+      const pose = this.computeTargetPose(smoothScroll, doorOpen, isMobile);
+      const p = this.phys;
 
-      this.walkPhase += dt * (2.6 + walkEnergy * 7.6);
-      const stride = Math.sin(this.walkPhase) * (0.11 + walkEnergy * 0.45);
-      const bounce = Math.abs(Math.sin(this.walkPhase)) * (0.012 + walkEnergy * 0.044);
+      if (!p.initialized) {
+        p.x = pose.targetX;
+        p.y = pose.targetY;
+        p.z = pose.targetZ;
+        p.rotY = pose.targetRotY;
+        p.scale = pose.targetScale;
+        p.initialized = true;
+      }
 
-      // 1. Natural Periodic Eye Blinking (makes both characters feel truly alive!)
-      this.blinkTimer -= dt;
+      // Exponentially smoothed follow with tracked physical velocity & acceleration
+      const followRate = 1 - Math.exp(-11.5 * safeDt);
+      const prevVx = p.vx;
+      const prevVy = p.vy;
+      const prevVz = p.vz;
+
+      const nx = p.x + (pose.targetX - p.x) * followRate;
+      const ny = p.y + (pose.targetY - p.y) * followRate;
+      const nz = p.z + (pose.targetZ - p.z) * followRate;
+      const nRotY = p.rotY + (pose.targetRotY - p.rotY) * followRate;
+      const nScale = p.scale + (pose.targetScale - p.scale) * followRate;
+
+      p.vx = (nx - p.x) / safeDt;
+      p.vy = (ny - p.y) / safeDt;
+      p.vz = (nz - p.z) / safeDt;
+      p.vRotY = (nRotY - p.rotY) / safeDt;
+
+      const ax = Math.max(-12, Math.min(12, (p.vx - prevVx) / safeDt));
+      const ay = Math.max(-12, Math.min(12, (p.vy - prevVy) / safeDt));
+      const az = Math.max(-12, Math.min(12, (p.vz - prevVz) / safeDt));
+
+      p.x = nx;
+      p.y = ny;
+      p.z = nz;
+      p.rotY = nRotY;
+      p.scale = nScale;
+
+      // 2. Ground-Truth World-Space Speed -> True Foot-Planted Walk Kinematics (Zero Treadmill!)
+      const horizontalSpeed = Math.hypot(p.vx, p.vz);
+      const turnSpeed = Math.abs(p.vRotY) * 0.42;
+      const effectiveSpeed = horizontalSpeed + turnSpeed + Math.min(0.6, scrollSpeed * 0.65);
+
+      // Smoothly ramp walkBlend in when moving and settle cleanly to 0 when stopped
+      const desiredWalkBlend = clamp01(effectiveSpeed * 1.45);
+      const blendRate = desiredWalkBlend > this.walkBlend ? 12 : 6.5;
+      this.walkBlend += (desiredWalkBlend - this.walkBlend) * (1 - Math.exp(-blendRate * safeDt));
+
+      // Advance walk cycle strictly proportional to physical travel speed & direction!
+      const strideFreq = 4.8 + Math.min(5.2, effectiveSpeed * 2.4);
+      this.walkPhase += safeDt * strideFreq * this.walkBlend * (scrollSpeed > 0.002 ? scrollDir : 1);
+
+      // Natural step amplitude (higher knee lift while climbing the 2 wooden porch steps!)
+      const stepAmp = (0.48 + pose.stepLiftFactor * 0.22) * this.walkBlend;
+      const stride = Math.sin(this.walkPhase) * stepAmp;
+      const doubleStep = Math.sin(this.walkPhase * 2);
+
+      // Physical stance-phase vertical bob (rises cleanly over planted foot, lowers on passing)
+      const verticalBob = Math.abs(Math.sin(this.walkPhase)) * (0.042 + pose.stepLiftFactor * 0.025) * this.walkBlend;
+      // Weight shifts gently onto whichever boot is planted!
+      const weightShift = Math.cos(this.walkPhase) * 0.042 * this.walkBlend;
+
+      // 3. Natural Forward Lean into Motion + Gentle Stopping Inertia
+      const forwardSpeedLocal = Math.min(2.2, horizontalSpeed) * scrollDir;
+      const targetLeanX = clamp01(Math.abs(forwardSpeedLocal) * 0.5) * 0.095 * (forwardSpeedLocal >= 0 ? 1 : -0.5);
+      const targetLeanZ = Math.max(-0.08, Math.min(0.08, -p.vx * 0.06));
+      p.leanX += (targetLeanX - p.leanX) * (1 - Math.exp(-7 * safeDt));
+      p.leanZ += (targetLeanZ - p.leanZ) * (1 - Math.exp(-7 * safeDt));
+
+      // 4. Real Damped Pendulum & Spring-Damper Secondary Physics!
+      // A. Girl's hanging lantern damped pendulum (reacts to acceleration, steps & stopping!)
+      const gravityK = 22.0;
+      const pendulumDamp = 3.6;
+      const impulseX = (-az * 0.065) - Math.cos(this.walkPhase) * 0.55 * this.walkBlend + Math.sin(this.idleTime * 1.9) * 0.25;
+      const impulseZ = (ax * 0.065) + Math.sin(this.walkPhase) * 0.35 * this.walkBlend + Math.cos(this.idleTime * 1.6) * 0.2;
+
+      p.lanternVx += (-gravityK * p.lanternAx - pendulumDamp * p.lanternVx + impulseX) * safeDt;
+      p.lanternAx = Math.max(-0.55, Math.min(0.55, p.lanternAx + p.lanternVx * safeDt));
+      p.lanternVz += (-gravityK * p.lanternAz - pendulumDamp * p.lanternVz + impulseZ) * safeDt;
+      p.lanternAz = Math.max(-0.45, Math.min(0.45, p.lanternAz + p.lanternVz * safeDt));
+
+      // B. Knit scarf tails spring-damper (streams backward when walking, flutters softly in winter breeze)
+      const windBreeze = smoothScroll < 0.38 ? 0.14 + Math.sin(this.idleTime * 3.1) * 0.09 : 0.03 + Math.sin(this.idleTime * 2.1) * 0.03;
+      const scarfTarget = windBreeze + this.walkBlend * 0.22;
+      p.scarfV += (34 * (scarfTarget - p.scarfA) - 5.2 * p.scarfV + (-ay * 0.03)) * safeDt;
+      p.scarfA = Math.max(-0.15, Math.min(0.55, p.scarfA + p.scarfV * safeDt));
+
+      // C. Hat pom-pom & braids vertical bounce spring
+      const bounceDrive = doubleStep * 0.12 * this.walkBlend - ay * 0.015;
+      p.hatBounceV += (42 * (bounceDrive - p.hatBounce) - 5.5 * p.hatBounceV) * safeDt;
+      p.hatBounce = Math.max(-0.14, Math.min(0.14, p.hatBounce + p.hatBounceV * safeDt));
+
+      const braidTarget = weightShift * 1.8 + Math.sin(this.idleTime * 2.2) * 0.025;
+      p.braidSwayV += (28 * (braidTarget - p.braidSway) - 4.4 * p.braidSwayV) * safeDt;
+      p.braidSway = Math.max(-0.24, Math.min(0.24, p.braidSway + p.braidSwayV * safeDt));
+
+      // 5. Natural Periodic Eye Blinking
+      this.blinkTimer -= safeDt;
       let eyeScaleY = 1;
       if (this.blinkTimer <= 0) {
-        this.blinkProgress += dt * 9.5;
+        this.blinkProgress += safeDt * 9.5;
         if (this.blinkProgress < Math.PI) {
           eyeScaleY = Math.max(0.08, 1 - Math.sin(this.blinkProgress));
         } else {
@@ -913,114 +1174,97 @@
       this.boy.eyeGroups.forEach((eg) => { eg.scale.y = eyeScaleY; });
       this.girl.eyeGroups.forEach((eg) => { eg.scale.y = eyeScaleY; });
 
-      // 2. Articulated Walk Cycle, Swaying Lantern, Scarf Tails & Pigtails
+      // 6. Apply Physical Joint Kinematics to Boy & Girl
+      // Legs step smoothly with subtle phase lead & return cleanly to 0 when standing!
       this.boy.leftLeg.rotation.x = stride;
       this.boy.rightLeg.rotation.x = -stride;
-      this.girl.leftLeg.rotation.x = -stride * 0.92;
-      this.girl.rightLeg.rotation.x = stride * 0.92;
+      this.girl.leftLeg.rotation.x = -stride * 0.94;
+      this.girl.rightLeg.rotation.x = stride * 0.94;
 
-      this.boy.leftArm.rotation.x = -stride * 0.7;
-      this.girl.rightArm.rotation.x = stride * 0.38 - 0.12;
-      this.girl.lanternPivot.rotation.x = -this.girl.rightArm.rotation.x * 0.65 + Math.sin(this.idleTime * 2.4) * 0.07;
-      this.girl.lanternPivot.rotation.z = Math.cos(this.idleTime * 2.0) * 0.06;
+      // Lift leading foot subtly during stair climbing / high stride
+      this.boy.leftLeg.position.y = 0.48 + Math.max(0, stride) * 0.08;
+      this.boy.rightLeg.position.y = 0.48 + Math.max(0, -stride) * 0.08;
+      this.girl.leftLeg.position.y = 0.47 + Math.max(0, -stride) * 0.08;
+      this.girl.rightLeg.position.y = 0.47 + Math.max(0, stride) * 0.08;
 
-      const handSway = Math.sin(this.walkPhase) * (0.05 + walkEnergy * 0.13);
+      // Boy's outer arm swings opposite leg + gentle knock/welcome lift right as they reach the door!
+      const atDoorThreshold = smoothScroll > 0.25 && smoothScroll < 0.34;
+      const doorLift = atDoorThreshold ? Math.sin(clamp01((smoothScroll - 0.25) / 0.09) * Math.PI) * 0.48 : 0;
+      this.boy.leftArm.rotation.x = -stride * 0.72 - doorLift;
+
+      // Girl's lantern arm carries the lantern smoothly forward with damped pendulum physics!
+      this.girl.rightArm.rotation.x = stride * 0.34 - 0.14 - doorLift * 0.25;
+      this.girl.lanternPivot.rotation.x = -this.girl.rightArm.rotation.x * 0.55 + p.lanternAx;
+      this.girl.lanternPivot.rotation.z = p.lanternAz;
+
+      // Clasped inner arms remain lovingly synchronized & gently sway together
+      const handSway = Math.sin(this.walkPhase) * 0.14 * this.walkBlend + Math.sin(this.idleTime * 1.8) * 0.025;
       this.boy.rightArm.rotation.x = handSway;
       this.girl.leftArm.rotation.x = handSway;
 
-      // Subtle living breathing + bounce + swaying hair braids & scarves
-      const breath = Math.sin(this.idleTime * 2.2) * 0.012;
-      this.boy.root.position.y = bounce;
-      this.girl.root.position.y = bounce * 0.95;
+      // Torso breathing, weight-shift, forward walk lean & secondary spring motion
+      const breath = Math.sin(this.idleTime * 2.2) * 0.011;
+      this.boy.root.position.y = verticalBob;
+      this.girl.root.position.y = verticalBob * 0.96;
+
       this.boy.torso.scale.y = 1 + breath;
       this.girl.torso.scale.y = 1 + breath;
-      this.boy.torso.rotation.z = Math.sin(this.walkPhase) * 0.03;
-      this.girl.torso.rotation.z = -Math.sin(this.walkPhase) * 0.03;
-      this.boy.scarfTail.rotation.x = 0.06 + Math.sin(this.idleTime * 3.8) * 0.09 + walkEnergy * 0.12;
-      this.girl.scarfTail.rotation.x = 0.06 + Math.cos(this.idleTime * 3.5) * 0.09 + walkEnergy * 0.12;
-      this.boy.hatGroup.rotation.z = 0.06 + Math.sin(this.walkPhase) * 0.04;
+      this.boy.torso.rotation.x = p.leanX;
+      this.girl.torso.rotation.x = p.leanX * 0.95;
+      this.boy.torso.rotation.z = weightShift + p.leanZ;
+      this.girl.torso.rotation.z = -weightShift + p.leanZ;
+
+      this.boy.scarfTail.rotation.x = p.scarfA;
+      this.girl.scarfTail.rotation.x = p.scarfA * 0.95;
+      this.boy.hatGroup.rotation.z = 0.06 + p.hatBounce;
+      this.girl.hatGroup.rotation.z = -0.06 - p.hatBounce * 0.75;
       this.girl.braids.forEach((br, idx) => {
-        br.rotation.z = (idx === 0 ? -1 : 1) * (0.04 + Math.sin(this.walkPhase) * 0.06);
+        br.rotation.z = (idx === 0 ? -1 : 1) * (0.04 + Math.abs(p.braidSway));
+        br.rotation.x = p.scarfA * 0.45;
       });
 
-      // 3. Refined 3D Scale & Depth Journey (SMALLER & GRACEFUL AT THE START!)
-      const clamp01 = (v) => Math.max(0, Math.min(1, v));
-      const lerp = (a, b, t) => a + (b - a) * t;
-      const smooth = (t) => t * t * (3 - 2 * t);
+      // Ground contact shadow responds physically to step height!
+      const shadowTight = 1 - verticalBob * 2.2;
+      this.groundShadow.scale.set(shadowTight, shadowTight, 1);
+      this.groundShadow.material.opacity = 0.85 * shadowTight;
 
-      let posX = 0;
-      let posY = isMobile ? -0.64 : -0.44;
-      let posZ = 0.35;
-      let rotY = Math.PI;
-      let scale = isMobile ? 0.48 : 0.54;
+      // 7. Apply Integrated World Transform to Couple Root
+      const idleTurn = smoothScroll >= 0.56 && smoothScroll < 0.78 ? Math.sin(this.idleTime * 0.65) * 0.1 : 0;
+      this.coupleRoot.position.set(p.x, p.y, p.z);
+      this.coupleRoot.rotation.y = p.rotY + idleTurn;
+      this.coupleRoot.scale.setScalar(p.scale);
 
-      if (smoothScroll < 0.34) {
-        // STAGE 0: Smaller & refined at the start on the snowy stone path, walking toward the glowing house!
-        const t = smooth(clamp01(smoothScroll / 0.34));
-        posX = 0;
-        posY = lerp(isMobile ? -0.64 : -0.44, isMobile ? -0.26 : -0.10, t);
-        posZ = lerp(0.35, -1.18, t);
-        rotY = Math.PI + Math.sin(this.idleTime * 0.85) * 0.08;
-        scale = lerp(isMobile ? 0.48 : 0.54, isMobile ? 0.56 : 0.62, t);
-      } else if (smoothScroll < 0.56) {
-        // STAGE 1: Stepping through the opening 3D doors into the warm living room!
-        const t = smooth(clamp01((smoothScroll - 0.34) / 0.22));
-        posX = 0;
-        posY = lerp(isMobile ? -0.26 : -0.10, isMobile ? -0.74 : -0.44, t);
-        posZ = lerp(-1.18, 0.62, t);
-        rotY = lerp(Math.PI, 0.05, t);
-        scale = lerp(isMobile ? 0.56 : 0.62, isMobile ? 0.55 : 0.64, t);
-      } else if (smoothScroll < 0.78) {
-        // STAGE 2: Standing happily together beneath the interactive Christmas & New Year cards!
-        const t = smooth(clamp01((smoothScroll - 0.56) / 0.22));
-        posX = lerp(0, isMobile ? -0.04 : -0.08, t);
-        posY = isMobile ? -0.76 : -0.44;
-        posZ = 0.62;
-        rotY = Math.sin(this.idleTime * 0.7) * 0.14;
-        scale = isMobile ? 0.55 : 0.64;
-      } else {
-        // STAGE 3: Tucked warmly on the lower-left beside the tree, watching the magic candle light!
-        const t = smooth(clamp01((smoothScroll - 0.78) / 0.16));
-        posX = lerp(isMobile ? -0.04 : -0.08, isMobile ? -0.52 : -1.25, t);
-        posY = lerp(isMobile ? -0.76 : -0.44, isMobile ? -0.68 : -0.36, t);
-        posZ = lerp(0.62, 0.52, t);
-        rotY = lerp(0, 0.62, t);
-        scale = lerp(isMobile ? 0.55 : 0.64, isMobile ? 0.45 : 0.64, t);
-      }
+      // Affectionate glances & head anticipation (look up at house/doorway while entering, gaze at candle at end!)
+      const glance = Math.sin(this.idleTime * 1.1) * 0.14;
+      const lookUpHouse = smoothScroll < 0.44 ? -0.08 - doorOpen * 0.06 : 0;
+      const lookCandle = smoothScroll > 0.78 ? -0.14 : 0;
+      this.boy.headGroup.rotation.y = 0.13 + glance;
+      this.girl.headGroup.rotation.y = -0.13 - glance;
+      this.boy.headGroup.rotation.z = -0.035 + Math.sin(this.idleTime * 0.9) * 0.025;
+      this.girl.headGroup.rotation.z = 0.035 - Math.sin(this.idleTime * 0.9) * 0.025;
+      this.boy.headGroup.rotation.x = lookUpHouse + lookCandle;
+      this.girl.headGroup.rotation.x = lookUpHouse + lookCandle;
 
-      this.coupleRoot.position.set(posX, posY, posZ);
-      this.coupleRoot.rotation.y = rotY;
-      this.coupleRoot.scale.setScalar(scale);
-
-      // Affectionate glances & gentle head tilts toward each other
-      const glance = Math.sin(this.idleTime * 1.1) * 0.15;
-      this.boy.headGroup.rotation.y = 0.14 + glance;
-      this.girl.headGroup.rotation.y = -0.14 - glance;
-      this.boy.headGroup.rotation.z = -0.04 + Math.sin(this.idleTime * 0.9) * 0.03;
-      this.girl.headGroup.rotation.z = 0.04 - Math.sin(this.idleTime * 0.9) * 0.03;
-      this.boy.headGroup.rotation.x = smoothScroll > 0.78 ? -0.14 : -0.05;
-      this.girl.headGroup.rotation.x = smoothScroll > 0.78 ? -0.14 : -0.05;
-
-      // 4. Reactive 3D Lighting & Lantern Halo Pulse
+      // 8. Reactive 3D Lighting (Porch/Doorway Golden Surge + Fireplace + Candlelight!)
       const lanternPulse = 1 + Math.sin(this.idleTime * 8.5) * 0.08;
       this.girl.lanternLight.intensity = 1.45 * lanternPulse;
       this.girl.lanternHalo.scale.setScalar(0.64 * lanternPulse);
-      this.claspHalo.material.opacity = 0.34 + Math.sin(this.idleTime * 3.2) * 0.12;
+      this.claspHalo.material.opacity = 0.34 + Math.sin(this.idleTime * 3.2) * 0.12 + this.walkBlend * 0.1;
 
       if (smoothScroll < 0.36) {
         this.hemiLight.intensity = 0.98;
         this.moonLight.intensity = 1.05;
-        this.rimLight.intensity = 1.25;
-        this.warmFrontLight.intensity = 1.7 + smoothScroll * 3.6;
+        this.rimLight.intensity = 1.25 + doorOpen * 1.4;
+        this.warmFrontLight.intensity = 1.7 + smoothScroll * 3.6 + doorOpen * 2.2;
         this.faceFillLight.intensity = 0.58;
         this.candleLight.intensity = 0;
       } else if (smoothScroll < 0.78) {
         const hearthFlicker = 1.9 + Math.sin(this.idleTime * 7.2) * 0.22;
         this.hemiLight.intensity = 0.88;
         this.moonLight.intensity = 0.45;
-        this.rimLight.intensity = 0.95;
+        this.rimLight.intensity = 0.95 + (1 - clamp01((smoothScroll - 0.36) / 0.18)) * 1.1;
         this.warmFrontLight.intensity = hearthFlicker;
-        this.faceFillLight.intensity = 0.72;
+        this.faceFillLight.intensity = 0.74;
         this.candleLight.intensity = 0.22;
       } else {
         const litAmt = candleState === 'burning' ? lightLevel : 0;
@@ -1033,7 +1277,7 @@
         this.candleLight.intensity = litAmt * 3.0 * flicker;
       }
 
-      // 5. Floating 3D Golden Hearts above their Clasped Hands
+      // 9. Floating 3D Golden Hearts above their Clasped Hands
       for (const hp of this.heartParticles) {
         const cycle = ((this.idleTime * hp.speed + hp.phase) % 2.4) / 2.4;
         hp.mesh.position.set(
@@ -1047,8 +1291,37 @@
         hp.mesh.material.opacity = Math.sin(cycle * Math.PI) * 0.85;
       }
 
-      // 6. Subtle Winter Breath Puffs outside in the snow!
-      const isColdOutside = smoothScroll < 0.34;
+      // 10. Subtle Winter Breath Puffs & Stamped 3D Snow Footprints outside in the snow!
+      const isColdOutside = smoothScroll < 0.33;
+      const onSnowPath = smoothScroll > 0.006 && smoothScroll < 0.27;
+      const currentStrideSign = Math.sin(this.walkPhase) >= 0 ? 1 : -1;
+
+      // Stamp cute left/right boot prints into the snow whenever a step plants!
+      if (onSnowPath && this.walkBlend > 0.16 && currentStrideSign !== this.prevStrideSign) {
+        const footSide = currentStrideSign > 0 ? 1 : -1;
+        const boyFootX = p.x - 0.37 * p.scale + footSide * 0.055 * p.scale;
+        const girlFootX = p.x + 0.37 * p.scale - footSide * 0.052 * p.scale;
+        const behindZ = p.z + 0.08 * p.scale;
+        this.stampFootprint(boyFootX, p.y, behindZ, p.rotY, p.scale);
+        this.stampFootprint(girlFootX, p.y, behindZ + 0.03 * p.scale, p.rotY, p.scale * 0.94);
+      }
+      this.prevStrideSign = currentStrideSign;
+
+      // Fade footprints naturally over time and dissolve cleanly once inside the house
+      const exteriorVisibility = 1 - clamp01((smoothScroll - 0.25) / 0.11);
+      for (const fp of this.footprints) {
+        if (!fp.mesh.visible) continue;
+        fp.age += safeDt;
+        const lifeFade = Math.max(0, 1 - fp.age / 9.5);
+        const op = fp.baseOpacity * lifeFade * exteriorVisibility;
+        if (op <= 0.01 || smoothScroll < 0.002) {
+          fp.mesh.visible = false;
+          fp.mesh.material.opacity = 0;
+        } else {
+          fp.mesh.material.opacity = op;
+        }
+      }
+
       for (const bp of this.breathPuffs) {
         if (!isColdOutside) {
           bp.sprite.material.opacity = 0;

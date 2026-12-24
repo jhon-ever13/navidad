@@ -40,225 +40,9 @@
       <!-- Fireworks + Falling Snow + Soft Bokeh Canvas (Exterior) -->
       <canvas id="exteriorCanvas" class="exterior-canvas"></canvas>
 
-      <!-- Detailed Snowy Cottage & Pine Forest Scene (Zooms smoothly toward front door) -->
+      <!-- Painterly Textured Snowy Cottage & Realistic Pine Trees (Zooms smoothly toward front door) -->
       <div class="house-zoom-world" id="houseZoomWorld">
-        <svg class="house-svg" viewBox="0 0 600 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <linearGradient id="snowHillFar" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#355172" />
-              <stop offset="100%" stop-color="#192a40" />
-            </linearGradient>
-            <linearGradient id="snowGroundExt" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#e4f0fb" />
-              <stop offset="45%" stop-color="#b8d1e6" />
-              <stop offset="100%" stop-color="#6987a6" />
-            </linearGradient>
-            <linearGradient id="cabinWall" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#633a24" />
-              <stop offset="50%" stop-color="#482717" />
-              <stop offset="100%" stop-color="#2e160c" />
-            </linearGradient>
-            <linearGradient id="roofSnow" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#ffffff" />
-              <stop offset="60%" stop-color="#d8e9f7" />
-              <stop offset="100%" stop-color="#98b6d2" />
-            </linearGradient>
-            <radialGradient id="warmWindowGlow" cx="50%" cy="55%" r="60%">
-              <stop offset="0%" stop-color="#fffad6" />
-              <stop offset="46%" stop-color="#ffc152" />
-              <stop offset="100%" stop-color="#c96614" />
-            </radialGradient>
-            <radialGradient id="windowSpill" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stop-color="rgba(255,212,118,0.45)" />
-              <stop offset="55%" stop-color="rgba(255,168,58,0.18)" />
-              <stop offset="100%" stop-color="rgba(255,130,20,0)" />
-            </radialGradient>
-            <radialGradient id="lanternGlow" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stop-color="rgba(255,244,185,0.96)" />
-              <stop offset="38%" stop-color="rgba(255,180,60,0.48)" />
-              <stop offset="100%" stop-color="rgba(255,130,20,0)" />
-            </radialGradient>
-            <linearGradient id="stonePath" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#879ab0" />
-              <stop offset="100%" stop-color="#3c4d63" />
-            </linearGradient>
-            <linearGradient id="extPine" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#1d4d36" />
-              <stop offset="100%" stop-color="#0b2218" />
-            </linearGradient>
-            <filter id="extGlow" x="-80%" y="-80%" width="260%" height="260%">
-              <feGaussianBlur stdDeviation="5" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
-
-          <!-- Distant snowy hills -->
-          <path d="M0,590 Q140,515 300,565 T600,545 L600,900 L0,900 Z" fill="url(#snowHillFar)" />
-
-          <!-- Distant pine silhouettes -->
-          <g fill="#122638" opacity="0.82">
-            <polygon points="48,470 15,585 81,585" />
-            <polygon points="98,495 72,585 124,585" />
-            <polygon points="505,490 478,585 532,585" />
-            <polygon points="556,462 522,585 590,585" />
-          </g>
-
-          <!-- Foreground snow field -->
-          <path d="M0,625 Q160,595 300,618 T600,605 L600,900 L0,900 Z" fill="url(#snowGroundExt)" />
-
-          <!-- Warm light reflected onto the snow from windows & porch -->
-          <ellipse cx="176" cy="656" rx="72" ry="20" fill="url(#windowSpill)" />
-          <ellipse cx="424" cy="656" rx="72" ry="20" fill="url(#windowSpill)" />
-
-          <!-- Stone path leading straight to the front door -->
-          <path d="M262,642 L338,642 L416,900 L184,900 Z" fill="url(#stonePath)" opacity="0.74" />
-          <g fill="#a4b9cd" opacity="0.55">
-            <ellipse cx="300" cy="672" rx="34" ry="7" />
-            <ellipse cx="300" cy="706" rx="44" ry="9" />
-            <ellipse cx="300" cy="748" rx="56" ry="11" />
-            <ellipse cx="300" cy="802" rx="70" ry="13" />
-            <ellipse cx="300" cy="866" rx="84" ry="15" />
-          </g>
-
-          <!-- Warm porch light pool -->
-          <ellipse cx="300" cy="648" rx="108" ry="28" fill="url(#lanternGlow)" opacity="0.78" />
-
-          <!-- COZY CHRISTMAS HOUSE -->
-          <g id="houseStructure">
-            <!-- Chimney with gentle rising smoke -->
-            <rect x="408" y="294" width="44" height="105" rx="3" fill="#5e2f24" />
-            <rect x="402" y="288" width="56" height="14" rx="3" fill="#753d2e" />
-            <path d="M402,290 Q430,278 458,290 Z" fill="#eaf4fc" />
-            <g class="chimney-smoke" fill="rgba(235,244,255,0.34)">
-              <circle class="c-puff p1" cx="430" cy="268" r="11" />
-              <circle class="c-puff p2" cx="438" cy="242" r="15" />
-              <circle class="c-puff p3" cx="426" cy="212" r="19" />
-            </g>
-
-            <!-- Main House Wall -->
-            <rect x="115" y="420" width="370" height="224" rx="4" fill="url(#cabinWall)" />
-            <g stroke="rgba(20,8,3,0.35)" stroke-width="2">
-              <line x1="115" y1="448" x2="485" y2="448" />
-              <line x1="115" y1="476" x2="485" y2="476" />
-              <line x1="115" y1="504" x2="485" y2="504" />
-              <line x1="115" y1="532" x2="485" y2="532" />
-              <line x1="115" y1="560" x2="485" y2="560" />
-              <line x1="115" y1="588" x2="485" y2="588" />
-              <line x1="115" y1="616" x2="485" y2="616" />
-            </g>
-
-            <!-- Gable Attic Triangle -->
-            <polygon points="94,424 300,274 506,424" fill="#3e2012" />
-            <!-- Attic Round Frosted Window -->
-            <circle cx="300" cy="368" r="30" fill="url(#warmWindowGlow)" stroke="#29140b" stroke-width="6" />
-            <line x1="300" y1="338" x2="300" y2="398" stroke="#29140b" stroke-width="3.5" />
-            <line x1="270" y1="368" x2="330" y2="368" stroke="#29140b" stroke-width="3.5" />
-
-            <!-- Snowy Roof & Overhang -->
-            <path d="M74,432 L300,260 L526,432 L498,444 L300,294 L102,444 Z" fill="#2c170d" />
-            <path d="M68,426 L300,248 L532,426 Q518,442 496,432 L300,282 L104,432 Q82,442 68,426 Z" fill="url(#roofSnow)" />
-
-            <!-- Icicles -->
-            <g fill="rgba(225,244,255,0.88)">
-              <polygon points="104,433 108,452 112,433" />
-              <polygon points="142,404 146,425 150,404" />
-              <polygon points="196,363 200,382 204,363" />
-              <polygon points="396,363 400,384 404,363" />
-              <polygon points="452,405 456,424 460,405" />
-              <polygon points="490,433 494,451 498,433" />
-            </g>
-
-            <!-- Roofline Twinkling Christmas String Lights -->
-            <g filter="url(#extGlow)">
-              <circle class="r-light rl1" cx="102" cy="434" r="4.8" fill="#ffe991" />
-              <circle class="r-light rl2" cx="136" cy="408" r="4.8" fill="#ff5e57" />
-              <circle class="r-light rl3" cx="170" cy="382" r="4.8" fill="#5ce68a" />
-              <circle class="r-light rl1" cx="204" cy="356" r="4.8" fill="#ffe991" />
-              <circle class="r-light rl2" cx="238" cy="330" r="4.8" fill="#ff5e57" />
-              <circle class="r-light rl3" cx="272" cy="304" r="4.8" fill="#70d6ff" />
-              <circle class="r-light rl1" cx="300" cy="284" r="5.4" fill="#fff2b2" />
-              <circle class="r-light rl2" cx="328" cy="304" r="4.8" fill="#ff5e57" />
-              <circle class="r-light rl3" cx="362" cy="330" r="4.8" fill="#5ce68a" />
-              <circle class="r-light rl1" cx="396" cy="356" r="4.8" fill="#ffe991" />
-              <circle class="r-light rl2" cx="430" cy="382" r="4.8" fill="#70d6ff" />
-              <circle class="r-light rl3" cx="464" cy="408" r="4.8" fill="#ff5e57" />
-              <circle class="r-light rl1" cx="498" cy="434" r="4.8" fill="#ffe991" />
-            </g>
-
-            <!-- Left Warm Glowing Window -->
-            <g transform="translate(142, 474)">
-              <rect x="-8" y="-8" width="84" height="96" rx="4" fill="#2a150b" />
-              <rect x="0" y="0" width="68" height="80" rx="2" fill="url(#warmWindowGlow)" />
-              <polygon points="34,14 14,76 54,76" fill="#2f4d20" opacity="0.45" />
-              <line x1="34" y1="0" x2="34" y2="80" stroke="#2a150b" stroke-width="4" />
-              <line x1="0" y1="40" x2="68" y2="40" stroke="#2a150b" stroke-width="4" />
-              <rect x="-12" y="80" width="92" height="10" rx="4" fill="#eaf4fc" />
-            </g>
-
-            <!-- Right Warm Glowing Window -->
-            <g transform="translate(390, 474)">
-              <rect x="-8" y="-8" width="84" height="96" rx="4" fill="#2a150b" />
-              <rect x="0" y="0" width="68" height="80" rx="2" fill="url(#warmWindowGlow)" />
-              <line x1="34" y1="0" x2="34" y2="80" stroke="#2a150b" stroke-width="4" />
-              <line x1="0" y1="40" x2="68" y2="40" stroke="#2a150b" stroke-width="4" />
-              <rect x="-12" y="80" width="92" height="10" rx="4" fill="#eaf4fc" />
-            </g>
-
-            <!-- Porch Canopy & Pine Garland -->
-            <rect x="234" y="454" width="132" height="190" fill="#26130a" />
-            <path d="M222,462 L300,424 L378,462 Z" fill="#3a1e11" />
-            <path d="M216,458 L300,416 L384,458 L374,464 L300,428 L226,464 Z" fill="#eaf5fd" />
-            <path d="M236,466 Q300,492 364,466" fill="none" stroke="#184a28" stroke-width="14" stroke-linecap="round" />
-            <g filter="url(#extGlow)">
-              <circle cx="256" cy="474" r="3.4" fill="#ffe791" />
-              <circle cx="280" cy="480" r="3.4" fill="#ff5a52" />
-              <circle cx="300" cy="482" r="3.8" fill="#fff1a8" />
-              <circle cx="320" cy="480" r="3.4" fill="#ff5a52" />
-              <circle cx="344" cy="474" r="3.4" fill="#ffe791" />
-            </g>
-
-            <!-- Front Door (Zoom Anchor) -->
-            <g id="exteriorDoorGroup">
-              <rect x="256" y="492" width="88" height="150" rx="44" fill="#632219" stroke="#2b1209" stroke-width="6" />
-              <rect x="256" y="534" width="88" height="108" fill="#632219" stroke="#2b1209" stroke-width="5" />
-              <line x1="300" y1="494" x2="300" y2="642" stroke="#2b1209" stroke-width="3" />
-              <!-- Wreath with crimson bow -->
-              <circle cx="300" cy="548" r="20" fill="none" stroke="#1e5c31" stroke-width="9" />
-              <circle cx="300" cy="548" r="20" fill="none" stroke="#317f48" stroke-width="4" stroke-dasharray="5 4" />
-              <circle cx="300" cy="529" r="5.5" fill="#df222e" />
-              <path d="M294,534 L290,545 M306,534 L310,545" stroke="#df222e" stroke-width="3.5" stroke-linecap="round" />
-              <circle cx="291" cy="586" r="3.6" fill="#f3c85f" />
-              <circle cx="309" cy="586" r="3.6" fill="#f3c85f" />
-            </g>
-
-            <!-- Porch Wall Lanterns -->
-            <g>
-              <circle cx="242" cy="524" r="28" fill="url(#lanternGlow)" />
-              <rect x="237" y="516" width="10" height="16" rx="2" fill="#ffea9c" stroke="#22130b" stroke-width="2" />
-              <circle cx="358" cy="524" r="28" fill="url(#lanternGlow)" />
-              <rect x="353" y="516" width="10" height="16" rx="2" fill="#ffea9c" stroke="#22130b" stroke-width="2" />
-            </g>
-
-            <!-- Porch Steps -->
-            <rect x="242" y="640" width="116" height="10" rx="2" fill="#512f1d" />
-            <rect x="234" y="650" width="132" height="10" rx="2" fill="#3a2013" />
-          </g>
-
-          <!-- Glowing Garden Path Lanterns -->
-          <g>
-            <line x1="210" y1="736" x2="210" y2="792" stroke="#1f1612" stroke-width="5" />
-            <circle cx="210" cy="730" r="34" fill="url(#lanternGlow)" />
-            <rect x="204" y="720" width="12" height="18" rx="3" fill="#fff0ad" stroke="#1f1612" stroke-width="2" />
-
-            <line x1="390" y1="736" x2="390" y2="792" stroke="#1f1612" stroke-width="5" />
-            <circle cx="390" cy="730" r="34" fill="url(#lanternGlow)" />
-            <rect x="384" y="720" width="12" height="18" rx="3" fill="#fff0ad" stroke="#1f1612" stroke-width="2" />
-          </g>
-        </svg>
-
+        <canvas id="exteriorHouseCanvas" class="exterior-house-canvas"></canvas>
         <!-- Realistic Pine-Needle Outdoor Christmas Trees + Live Twinkling Lights Canvas -->
         <canvas id="exteriorTreesCanvas" class="exterior-trees-canvas"></canvas>
       </div>
@@ -424,96 +208,9 @@
           </g>
         </svg>
 
-        <!-- Cozy Crackling Fireplace with Stockings, Clock & Champagne Flutes -->
+        <!-- Painterly Textured Stone Fireplace with Live Fire, Stockings & Clock -->
         <div class="fireplace-container" id="fireplaceContainer" aria-hidden="true">
-          <svg class="fireplace-svg" viewBox="0 0 340 280" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="brickGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#613024" />
-                <stop offset="100%" stop-color="#2c130d" />
-              </linearGradient>
-              <linearGradient id="mantelWood" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#663a22" />
-                <stop offset="50%" stop-color="#3c2011" />
-                <stop offset="100%" stop-color="#211008" />
-              </linearGradient>
-              <radialGradient id="hearthGlow" cx="50%" cy="76%" r="58%">
-                <stop offset="0%" stop-color="#fff4b8" />
-                <stop offset="32%" stop-color="#ff9924" />
-                <stop offset="68%" stop-color="#a82c08" />
-                <stop offset="100%" stop-color="#170804" />
-              </radialGradient>
-            </defs>
-
-            <rect x="34" y="42" width="272" height="238" rx="4" fill="url(#brickGrad)" />
-            <g stroke="rgba(20,6,3,0.42)" stroke-width="2">
-              <line x1="34" y1="74" x2="306" y2="74" />
-              <line x1="34" y1="104" x2="306" y2="104" />
-              <line x1="34" y1="134" x2="306" y2="134" />
-              <line x1="34" y1="164" x2="306" y2="164" />
-              <line x1="34" y1="194" x2="306" y2="194" />
-              <line x1="34" y1="224" x2="306" y2="224" />
-            </g>
-
-            <path d="M90,268 L90,148 Q170,118 250,148 L250,268 Z" fill="url(#hearthGlow)" stroke="#1d0d08" stroke-width="8" />
-
-            <!-- Burning Logs -->
-            <rect x="116" y="242" width="108" height="16" rx="7" fill="#3a1a0d" transform="rotate(-5 170 250)" />
-            <rect x="122" y="244" width="96" height="14" rx="7" fill="#4f2411" transform="rotate(6 170 250)" />
-
-            <!-- Animated Fireplace Flames -->
-            <g class="hearth-flames">
-              <path class="hf hf1" d="M134,244 C126,216 144,196 154,174 C162,196 174,214 166,244 Z" fill="#ff7314" opacity="0.88" />
-              <path class="hf hf2" d="M154,246 C146,210 164,180 174,158 C186,184 198,210 188,246 Z" fill="#ffb82e" opacity="0.92" />
-              <path class="hf hf3" d="M178,244 C174,218 190,198 198,178 C208,198 216,218 206,244 Z" fill="#ff660e" opacity="0.86" />
-              <path class="hf hf4" d="M160,244 C156,222 168,204 173,190 C180,204 188,222 182,244 Z" fill="#fff3b5" opacity="0.95" />
-            </g>
-
-            <!-- Wooden Mantel Shelf -->
-            <rect x="16" y="34" width="308" height="22" rx="4" fill="url(#mantelWood)" />
-            <rect x="16" y="34" width="308" height="3" fill="rgba(255,212,155,0.3)" />
-
-            <!-- Mantel Pine Garland Trim -->
-            <path d="M24,52 Q95,64 170,54 Q245,64 316,52" fill="none" stroke="#1e542d" stroke-width="8" stroke-linecap="round" />
-
-            <!-- Vintage Midnight Clock -->
-            <g transform="translate(170, 18)">
-              <circle cx="0" cy="0" r="18" fill="#2e190d" stroke="#dfb04f" stroke-width="2.5" />
-              <circle cx="0" cy="0" r="13.5" fill="#f7ebd0" />
-              <line x1="0" y1="0" x2="0" y2="-9" stroke="#2c170b" stroke-width="1.8" stroke-linecap="round" />
-              <line x1="0" y1="0" x2="4" y2="-6" stroke="#a81820" stroke-width="1.6" stroke-linecap="round" />
-              <circle cx="0" cy="0" r="1.8" fill="#2c170b" />
-            </g>
-
-            <!-- Mantel Mini Candles & Champagne Flutes -->
-            <rect x="54" y="14" width="12" height="20" rx="2" fill="#efe2c4" />
-            <ellipse cx="60" cy="9" rx="3" ry="5.5" fill="#ffd86b" />
-            <rect x="274" y="14" width="12" height="20" rx="2" fill="#efe2c4" />
-            <ellipse cx="280" cy="9" rx="3" ry="5.5" fill="#ffd86b" />
-            <!-- New Year Golden Champagne Glasses -->
-            <g transform="translate(226, 12)" opacity="0.88">
-              <path d="M0,0 L7,0 L5.5,11 C5.2,13 1.8,13 1.5,11 Z" fill="rgba(255,228,142,0.72)" stroke="#f6e09e" stroke-width="0.9" />
-              <line x1="3.5" y1="12.5" x2="3.5" y2="21" stroke="#f6e09e" stroke-width="1.1" />
-              <line x1="0.5" y1="21" x2="6.5" y2="21" stroke="#f6e09e" stroke-width="1.2" />
-            </g>
-
-            <!-- Three Festive Hanging Christmas Stockings -->
-            <g transform="translate(76, 56)">
-              <path d="M4,0 L26,0 L26,38 C26,48 36,52 38,60 C40,68 30,72 20,70 C8,68 2,60 2,48 Z" fill="#b81720" />
-              <rect x="1" y="-2" width="28" height="10" rx="3" fill="#f5ead4" />
-              <circle cx="15" cy="26" r="2.2" fill="#ffd978" />
-            </g>
-            <g transform="translate(154, 56)">
-              <path d="M4,0 L26,0 L26,38 C26,48 36,52 38,60 C40,68 30,72 20,70 C8,68 2,60 2,48 Z" fill="#1e5c34" />
-              <rect x="1" y="-2" width="28" height="10" rx="3" fill="#f5ead4" />
-              <circle cx="15" cy="26" r="2.2" fill="#ffd978" />
-            </g>
-            <g transform="translate(232, 56)">
-              <path d="M4,0 L26,0 L26,38 C26,48 36,52 38,60 C40,68 30,72 20,70 C8,68 2,60 2,48 Z" fill="#9c1420" />
-              <rect x="1" y="-2" width="28" height="10" rx="3" fill="#f5ead4" />
-              <circle cx="15" cy="26" r="2.2" fill="#ffd978" />
-            </g>
-          </svg>
+          <canvas id="fireplaceCanvas" class="fireplace-canvas"></canvas>
         </div>
 
         <!-- Arched Winter Window (Right) with Snow & New Year Fireworks -->
@@ -836,6 +533,9 @@
     <!-- Real-Time 3D Boy & Girl Holding Hands Walking Together (Three.js) -->
     <canvas id="charactersCanvas" class="characters-canvas" aria-hidden="true"></canvas>
 
+    <!-- Foreground 3D-Depth Bokeh Snow Passing Close to Camera -->
+    <canvas id="bokehSnowCanvas" class="bokeh-snow-canvas" aria-hidden="true"></canvas>
+
     <!-- Soft Cinematic Golden-Dark Vignette -->
     <div class="cinematic-vignette" aria-hidden="true"></div>
 
@@ -848,15 +548,8 @@
     </div>
 
     <!-- ===========================================================
-         MINIMAL FLOATING NAVIGATION & CONTROLS (MOBILE-FIRST)
+         MINIMAL DISCREET FLOATING CONTROLS (TRANSPARENT & SMALL)
          =========================================================== -->
-    <nav class="stage-nav" id="stageNav" aria-label="Etapas del recorrido">
-      <button class="nav-dot active" data-target="0" aria-label="Fachada exterior" title="Exterior"></button>
-      <button class="nav-dot" data-target="1" aria-label="Puerta de entrada" title="Entrada"></button>
-      <button class="nav-dot" data-target="2" aria-label="Salón y tarjetas" title="Tarjetas"></button>
-      <button class="nav-dot" data-target="3" aria-label="Vela mágica y carta" title="Vela Mágica"></button>
-    </nav>
-
     <div class="floating-controls">
       <button class="ctrl-btn" id="autoTourBtn" type="button" aria-label="Recorrido automático entrando a casa" title="Recorrido automático">
         <span class="tour-play">▶</span>
@@ -882,6 +575,7 @@
   </main>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js';document.head.appendChild(s);"></script>
+  <script src="scenePainter.js"></script>
   <script src="treesPainter.js"></script>
   <script src="characters3d.js"></script>
   <script src="script.js"></script>

@@ -167,10 +167,13 @@ body {
   pointer-events: none;
 }
 
-.house-svg {
+.exterior-house-canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  display: block;
+  pointer-events: none;
+  z-index: 1;
 }
 
 .exterior-trees-canvas {
@@ -732,7 +735,8 @@ body {
   pointer-events: none;
 }
 
-.fireplace-svg {
+.fireplace-svg,
+.fireplace-canvas {
   width: 100%;
   height: 100%;
   display: block;
@@ -1857,79 +1861,68 @@ body {
 }
 
 /* =========================================================
-   FLOATING STAGE NAVIGATION DOTS & CONTROLS
+   DISCREET TRANSPARENT SMALL FLOATING CONTROLS
    ========================================================= */
-.stage-nav {
-  position: fixed;
-  right: max(10px, calc(env(safe-area-inset-right) + 8px));
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 50;
-  display: flex;
-  flex-direction: column;
-  gap: 11px;
-  padding: 10px 6px;
-  border-radius: 999px;
-  background: rgba(8, 12, 20, 0.45);
-  border: 1px solid rgba(255, 224, 152, 0.24);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-}
-
-.nav-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 226, 156, 0.68);
-  background: transparent;
-  cursor: pointer;
-  padding: 0;
-  transition: transform 0.25s ease, background 0.25s ease, box-shadow 0.25s ease;
-}
-
-.nav-dot.active {
-  background: var(--gold-bright);
-  transform: scale(1.32);
-  box-shadow: 0 0 10px rgba(255, 224, 130, 0.92);
-}
-
 .floating-controls {
   position: fixed;
-  right: max(12px, calc(env(safe-area-inset-right) + 10px));
-  bottom: max(14px, calc(env(safe-area-inset-bottom) + 12px));
+  right: max(10px, calc(env(safe-area-inset-right) + 8px));
+  bottom: max(10px, calc(env(safe-area-inset-bottom) + 8px));
   z-index: 50;
   display: flex;
-  gap: 8px;
+  gap: 6px;
 }
 
 .ctrl-btn {
-  width: 40px;
-  height: 40px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 224, 162, 0.36);
-  background: rgba(12, 16, 24, 0.65);
-  color: #ffebc0;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 228, 172, 0.24);
+  background: rgba(10, 14, 22, 0.16);
+  color: rgba(255, 236, 198, 0.72);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  font-size: 1rem;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.48);
-  transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+  font-size: 0.74rem;
+  box-shadow: none;
+  opacity: 0.68;
+  transition: opacity 0.2s ease, transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
 }
 
 .ctrl-btn:hover {
-  background: rgba(34, 24, 18, 0.84);
-  border-color: rgba(255, 220, 140, 0.64);
+  opacity: 1;
+  background: rgba(24, 18, 14, 0.36);
+  border-color: rgba(255, 224, 152, 0.48);
+  color: #fff3d6;
 }
 
-.ctrl-btn:active { transform: scale(0.92); }
-.ctrl-btn svg { width: 18px; height: 18px; }
+.ctrl-btn:active { transform: scale(0.9); }
+.ctrl-btn svg { width: 13px; height: 13px; }
 .ctrl-btn .icon-sound-on { display: none; }
 .ctrl-btn.active .icon-sound-on { display: block; }
 .ctrl-btn.active .icon-sound-off { display: none; }
+
+.ctrl-btn .tour-pause {
+  display: none;
+  font-size: 0.56rem;
+  letter-spacing: 0.04em;
+}
+
+.ctrl-btn .tour-play {
+  font-size: 0.62rem;
+  margin-left: 1px;
+}
+
+.ctrl-btn.tour-active {
+  opacity: 0.92;
+  background: rgba(152, 28, 24, 0.32);
+  border-color: rgba(255, 224, 148, 0.58);
+}
+
+.ctrl-btn.tour-active .tour-play { display: none; }
+.ctrl-btn.tour-active .tour-pause { display: inline; }
 
 /* Real-Time 3D Boy & Girl Canvas & Cinematic Vignette */
 .characters-canvas {
@@ -1940,6 +1933,27 @@ body {
   z-index: 34;
   pointer-events: none;
   transition: opacity 0.3s ease;
+}
+
+.bokeh-snow-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 35;
+  pointer-events: none;
+}
+
+/* Mobile GPU Performance Polish (lighter glass blur for 60fps phones) */
+@media (max-width: 640px) {
+  .exterior-hero-card,
+  .door-welcome-card,
+  .cards-header,
+  .exterior-scroll-pill,
+  .ctrl-btn {
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+  }
 }
 
 .cinematic-vignette {
@@ -1953,26 +1967,6 @@ body {
     rgba(3, 6, 12, 0.36) 100%
   );
 }
-
-.ctrl-btn .tour-pause {
-  display: none;
-  font-size: 0.72rem;
-  letter-spacing: 0.05em;
-}
-
-.ctrl-btn .tour-play {
-  font-size: 0.82rem;
-  margin-left: 2px;
-}
-
-.ctrl-btn.tour-active {
-  background: rgba(168, 32, 26, 0.84);
-  border-color: rgba(255, 224, 148, 0.78);
-  box-shadow: 0 0 18px rgba(255, 190, 72, 0.45);
-}
-
-.ctrl-btn.tour-active .tour-play { display: none; }
-.ctrl-btn.tour-active .tour-pause { display: inline; }
 
 /* Desktop Fine-Tuning */
 @media (min-width: 820px) {

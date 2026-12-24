@@ -45,14 +45,16 @@
   const dripEls = Array.from(document.querySelectorAll('.drip'));
 
   const exteriorCanvas = document.getElementById('exteriorCanvas');
+  const exteriorHouseCanvas = document.getElementById('exteriorHouseCanvas');
   const exteriorTreesCanvas = document.getElementById('exteriorTreesCanvas');
+  const fireplaceCanvas = document.getElementById('fireplaceCanvas');
   const indoorTreeCanvas = document.getElementById('indoorTreeCanvas');
   const snowCanvas = document.getElementById('snowCanvas');
   const fxCanvas = document.getElementById('fxCanvas');
   const lightCanvas = document.getElementById('lightCanvas');
   const charactersCanvas = document.getElementById('charactersCanvas');
+  const bokehSnowCanvas = document.getElementById('bokehSnowCanvas');
 
-  const stageNavDots = Array.from(document.querySelectorAll('#stageNav .nav-dot'));
   const autoTourBtn = document.getElementById('autoTourBtn');
   const burstSkyBtn = document.getElementById('burstSkyBtn');
   const audioToggle = document.getElementById('audioToggle');
@@ -61,6 +63,7 @@
   const snowCtx = snowCanvas.getContext('2d');
   const fxCtx = fxCanvas.getContext('2d');
   const lightCtx = lightCanvas.getContext('2d');
+  const bokehCtx = bokehSnowCanvas.getContext('2d');
 
   /* =========================================================
      UTILITIES
@@ -108,11 +111,17 @@
      ========================================================= */
   let targetScroll = 0;
   let smoothScroll = 0;
+  let currentDoorOpen = 0;
   let candleFocus = 0;
   let inCandleZone = false;
   let autoTourActive = false;
   let couple3D = null;
   let treesRenderer = null;
+  let sceneRenderer = null;
+  let pageHidden = false;
+  let lastResizeW = 0;
+  let lastResizeH = 0;
+  let prevSmoothScroll = 0;
 
   // 'idle' | 'approaching' | 'burning' | 'smoke' | 'cooldown'
   let candleState = 'idle';
@@ -144,6 +153,7 @@
   /* Particle Pools */
   let extSnow = [];
   let extBokeh = [];
+  let fgBokehSnow = [];
   let winSnow = [];
   let fwRockets = [];
   let fwFlashes = [];
@@ -155,6 +165,22 @@
   let smokeSpawnAccum = 0;
   let trailSparkAccum = 0;
   let autoFireworkTimer = 0.7;
+
+  /* Pre-baked soft radial snowflake bokeh sprite for fast 60fps foreground depth */
+  const bokehFlakeSprite = (() => {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    g.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
+    g.addColorStop(0.35, 'rgba(228, 242, 255, 0.56)');
+    g.addColorStop(0.72, 'rgba(195, 224, 255, 0.16)');
+    g.addColorStop(1, 'rgba(180, 215, 255, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    return c;
+  })();
 
   /* =========================================================
      WEB AUDIO CHRISTMAS & NEW YEAR MUSIC BOX
@@ -342,18 +368,44 @@
     return arr;
   }
 
-  function resizeAll() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  function initFgBokehSnow(count, w, h) {
+    const arr = [];
+    for (let i = 0; i < count; i++) {
+      arr.push({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        size: 16 + Math.random() * 28,
+        vy: 38 + Math.random() * 52,
+        vx: -14 + Math.random() * 28,
+        phase: Math.random() * Math.PI * 2,
+        depth: 0.5 + Math.random() * 0.9,
+        alpha: 0.22 + Math.random() * 0.34
+      });
+    }
+    return arr;
+  }
+
+  function resizeAll(force = false) {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    // Mobile optimization: ignore tiny vertical jitters from URL bar collapsing on scroll
+    if (!force && vw === lastResizeW && Math.abs(vh - lastResizeH) < 90) {
+      return;
+    }
+    lastResizeW = vw;
+    lastResizeH = vh;
 
-    [exteriorCanvas, fxCanvas, lightCanvas].forEach((c) => {
+    const isMobile = vw < 640;
+    const dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
+
+    [exteriorCanvas, fxCanvas, lightCanvas, bokehSnowCanvas].forEach((c) => {
       c.width = Math.round(vw * dpr);
       c.height = Math.round(vh * dpr);
     });
     extCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     lightCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    bokehCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const winRect = snowCanvas.getBoundingClientRect();
     const ww = Math.max(120, Math.round(winRect.width || 220));
@@ -362,16 +414,64 @@
     snowCanvas.height = Math.round(wh * dpr);
     snowCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    extSnow = initSnowPool(72, vw, vh);
-    extBokeh = initBokehPool(14, vw, vh);
-    winSnow = initSnowPool(46, ww, wh);
+    extSnow = initSnowPool(isMobile ? 48 : 72, vw, vh);
+    extBokeh = initBokehPool(isMobile ? 10 : 14, vw, vh);
+    fgBokehSnow = initFgBokehSnow(isMobile ? 14 : 22, vw, vh);
+    winSnow = initSnowPool(isMobile ? 32 : 46, ww, wh);
     measureCandleMaxHeight();
+    if (sceneRenderer) {
+      sceneRenderer.resize();
+    }
     if (treesRenderer) {
       treesRenderer.resize();
     }
     if (couple3D && couple3D.ready) {
       couple3D.resize();
     }
+  }
+
+  /* Foreground 3D-Depth Bokeh Snowflakes accelerating radially as camera zooms into the house */
+  function updateAndDrawFgBokehSnow(dt, nowSec, scrollDelta) {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const fadeOut = 1 - clamp01((smoothScroll - 0.32) / 0.14);
+
+    if (fadeOut <= 0.01) {
+      bokehCtx.clearRect(0, 0, w, h);
+      return;
+    }
+
+    bokehCtx.clearRect(0, 0, w, h);
+    const cx = w * 0.5;
+    const cy = h * 0.56;
+    const zoomPush = scrollDelta * 3.8;
+
+    for (const f of fgBokehSnow) {
+      f.y += f.vy * dt;
+      f.x += (f.vx + Math.sin(nowSec * 1.1 + f.phase) * 18) * dt;
+
+      // Radial 3D optical-flow parallax push when zooming forward/backward!
+      if (Math.abs(zoomPush) > 0.0001) {
+        f.x += (f.x - cx) * zoomPush * f.depth;
+        f.y += (f.y - cy) * zoomPush * f.depth;
+      }
+
+      const margin = f.size + 12;
+      if (f.y > h + margin || f.y < -margin || f.x < -margin || f.x > w + margin) {
+        if (Math.random() < 0.7) {
+          f.x = Math.random() * w;
+          f.y = -f.size * 0.6;
+        } else {
+          f.x = Math.random() < 0.5 ? -f.size * 0.5 : w + f.size * 0.5;
+          f.y = Math.random() * h * 0.75;
+        }
+      }
+
+      bokehCtx.globalAlpha = f.alpha * fadeOut;
+      const half = f.size * 0.5;
+      bokehCtx.drawImage(bokehFlakeSprite, f.x - half, f.y - half, f.size, f.size);
+    }
+    bokehCtx.globalAlpha = 1;
   }
 
   /* =========================================================
@@ -638,14 +738,16 @@
       extCtx.stroke();
 
       extCtx.fillStyle = s.color;
-      extCtx.shadowColor = s.color;
-      extCtx.shadowBlur = 9;
+      if (w >= 640) {
+        extCtx.shadowColor = s.color;
+        extCtx.shadowBlur = 8;
+      }
       extCtx.beginPath();
       extCtx.arc(s.x, s.y, s.size * (0.45 + 0.55 * alpha), 0, Math.PI * 2);
       extCtx.fill();
     }
     extCtx.globalAlpha = 1;
-    extCtx.shadowBlur = 0;
+    if (w >= 640) extCtx.shadowBlur = 0;
 
     // Falling snow
     for (const f of extSnow) {
@@ -750,6 +852,7 @@
     /* 2. 3D OPENING FRONT DOORS PORTAL (0.21 -> 0.56) */
     const doorIn = clamp01((p - 0.21) / 0.09);
     const doorOpen = easeInOutCubic(clamp01((p - 0.29) / 0.20));
+    currentDoorOpen = doorOpen;
     const doorOut = clamp01((p - 0.45) / 0.11);
     const doorOpacity = doorIn * (1 - doorOut);
     const doorScale = 0.86 + doorOpen * 0.42 + doorOut * 0.58;
@@ -810,11 +913,6 @@
       // Reset cleanly when user scrolls back up out of Stage 4
       hardResetCandle();
     }
-
-    const activeStage = p < 0.24 ? 0 : p < 0.48 ? 1 : p < 0.78 ? 2 : 3;
-    stageNavDots.forEach((dot, idx) => {
-      dot.classList.toggle('active', idx === activeStage);
-    });
   }
 
   /* =========================================================
@@ -1287,6 +1385,8 @@
      MAIN 60FPS ANIMATION LOOP
      ========================================================= */
   function tick(nowMs) {
+    if (pageHidden) return;
+
     const dt = Math.min(0.05, (nowMs - lastFrameTime) / 1000);
     lastFrameTime = nowMs;
     const nowSec = nowMs / 1000;
@@ -1294,7 +1394,6 @@
     // Optional hands-free Auto-Tour walkthrough (walks the 3D couple straight into the house!)
     if (autoTourActive) {
       const maxScroll = Math.max(1, scrollTrack.offsetHeight - window.innerHeight);
-      // Gentle scenic speed: slows slightly in the cards salon, stops cleanly at Stage 4 candle
       const speed = targetScroll > 0.52 && targetScroll < 0.72 ? 0.055 : 0.095;
       const nextP = Math.min(1, targetScroll + speed * dt);
       window.scrollTo(0, nextP * maxScroll);
@@ -1306,10 +1405,12 @@
     }
 
     const scrollLerp = 1 - Math.exp(-10 * dt);
+    prevSmoothScroll = smoothScroll;
     smoothScroll += (targetScroll - smoothScroll) * scrollLerp;
     if (Math.abs(targetScroll - smoothScroll) < 0.0002) {
       smoothScroll = targetScroll;
     }
+    const scrollDelta = smoothScroll - prevSmoothScroll;
 
     applyScrollChoreography(smoothScroll);
 
@@ -1390,10 +1491,17 @@
 
     if (smoothScroll < 0.42) {
       updateAndDrawExterior(dt, nowSec);
+      if (sceneRenderer) sceneRenderer.renderExterior(nowSec);
       if (treesRenderer) treesRenderer.renderExterior(nowSec);
+    }
+    if (smoothScroll < 0.50) {
+      updateAndDrawFgBokehSnow(dt, nowSec, scrollDelta);
     }
     if (smoothScroll > 0.25) {
       updateAndDrawWindowSky(dt, nowSec);
+      if (sceneRenderer && smoothScroll < 0.96) {
+        sceneRenderer.renderFireplace(nowSec);
+      }
       if (treesRenderer) {
         const treeGlow = smoothScroll > 0.78 ? lightLevel : 1;
         treesRenderer.renderIndoor(nowSec, treeGlow);
@@ -1403,7 +1511,7 @@
     }
 
     if (couple3D && couple3D.ready) {
-      couple3D.update(dt, smoothScroll, lightLevel, candleFocus, candleState);
+      couple3D.update(dt, smoothScroll, lightLevel, candleFocus, candleState, currentDoorOpen);
     }
 
     requestAnimationFrame(tick);
@@ -1412,7 +1520,6 @@
   /* =========================================================
      INTERACTIVE CONTROLS, CARDS & NAVIGATION
      ========================================================= */
-  const STAGE_TARGETS = [0, 0.34, 0.62, 1.0];
   function scrollToProgress(progress) {
     const maxScroll = Math.max(1, scrollTrack.offsetHeight - window.innerHeight);
     window.scrollTo({
@@ -1420,12 +1527,6 @@
       behavior: 'smooth'
     });
   }
-
-  stageNavDots.forEach((dot, idx) => {
-    dot.addEventListener('click', () => {
-      scrollToProgress(STAGE_TARGETS[idx]);
-    });
-  });
 
   holidayCards.forEach((card) => {
     card.addEventListener('click', (e) => {
@@ -1495,20 +1596,38 @@
 
   window.addEventListener('scroll', readScrollProgress, { passive: true });
   window.addEventListener('resize', () => {
-    resizeAll();
+    resizeAll(false);
     readScrollProgress();
+  });
+  window.addEventListener('orientationchange', () => {
+    setTimeout(() => {
+      resizeAll(true);
+      readScrollProgress();
+    }, 180);
+  });
+
+  // Mobile Battery & CPU Optimization: pause cleanly when tab/app is backgrounded
+  document.addEventListener('visibilitychange', () => {
+    pageHidden = document.hidden;
+    if (!pageHidden) {
+      lastFrameTime = performance.now();
+      requestAnimationFrame(tick);
+    }
   });
 
   /* =========================================================
      INITIALIZATION
      ========================================================= */
+  if (window.PainterlySceneRenderer) {
+    sceneRenderer = new window.PainterlySceneRenderer(exteriorHouseCanvas, fireplaceCanvas);
+  }
   if (window.RealisticTreesRenderer) {
     treesRenderer = new window.RealisticTreesRenderer(exteriorTreesCanvas, indoorTreeCanvas);
   }
   if (window.ChristmasCouple3D && charactersCanvas) {
     couple3D = new window.ChristmasCouple3D(charactersCanvas);
   }
-  resizeAll();
+  resizeAll(true);
   readScrollProgress();
   applyScrollChoreography(0);
   // Launch an immediate opening fireworks spectacle right as the scene loads!

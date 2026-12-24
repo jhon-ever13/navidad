@@ -550,7 +550,8 @@
     }
 
     resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const isMobile = window.innerWidth < 640;
+      const dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
 
       if (this.extCanvas && this.extCtx) {
         const vw = window.innerWidth;
