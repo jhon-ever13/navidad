@@ -142,6 +142,8 @@
   let extSnow = [];
   let extBokeh = [];
   let winSnow = [];
+  let fwRockets = [];
+  let fwFlashes = [];
   let fwSparks = [];
   let winFwSparks = [];
   let dustMotes = [];
@@ -149,7 +151,7 @@
   let smokePuffs = [];
   let smokeSpawnAccum = 0;
   let trailSparkAccum = 0;
-  let autoFireworkTimer = 1.0;
+  let autoFireworkTimer = 0.7;
 
   /* =========================================================
      WEB AUDIO CHRISTMAS & NEW YEAR MUSIC BOX
@@ -367,30 +369,101 @@
   }
 
   /* =========================================================
-     NEW YEAR FIREWORKS ENGINE (EXTERIOR + WINDOW)
+     SPECTACULAR NEW YEAR FIREWORKS ENGINE (ROCKETS + MULTI-RING BURSTS)
      ========================================================= */
   const FW_PALETTES = [
-    ['#fff5c2', '#ffd159', '#ff9b26'],
-    ['#ffd4d4', '#ff6464', '#ff2a3c'],
-    ['#d8ffea', '#5ce89c', '#ffd76b'],
-    ['#e0f4ff', '#82c8ff', '#fff0b0']
+    ['#fff8d6', '#ffd65c', '#ff9d26'], // Royal Champagne Gold
+    ['#ffd9de', '#ff5464', '#ff243c'], // Festive Ruby Crimson
+    ['#d8ffea', '#52f09c', '#ffe074'], // Christmas Emerald & Gold
+    ['#e0f6ff', '#6cc8ff', '#fff0b0'], // Winter Ice & Gold
+    ['#ffe0ff', '#ff7ae5', '#ffe88c']  // New Year Magenta & Gold
   ];
 
-  function spawnFireworkBurst(x, y, targetArray, scale = 1) {
+  function pickExteriorSkyTarget(w, h) {
+    // Targets the clear open starry sky left, right & upper-center above the cottage & trees
+    const zone = Math.random();
+    if (zone < 0.38) {
+      return { x: w * (0.12 + Math.random() * 0.24), y: h * (0.17 + Math.random() * 0.19) };
+    } else if (zone < 0.76) {
+      return { x: w * (0.64 + Math.random() * 0.24), y: h * (0.17 + Math.random() * 0.19) };
+    }
+    return { x: w * (0.35 + Math.random() * 0.30), y: h * (0.15 + Math.random() * 0.12) };
+  }
+
+  function launchExteriorRocket(targetX, targetY) {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const target = targetX != null && targetY != null
+      ? { x: targetX, y: targetY }
+      : pickExteriorSkyTarget(w, h);
+    const startX = target.x + (Math.random() - 0.5) * 44;
+    const startY = h * 0.62;
     const palette = FW_PALETTES[Math.floor(Math.random() * FW_PALETTES.length)];
-    const count = Math.round(30 * scale);
-    for (let i = 0; i < count; i++) {
-      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.2;
-      const speed = (38 + Math.random() * 82) * scale;
+    fwRockets.push({
+      x: startX,
+      y: startY,
+      startX,
+      startY,
+      targetX: target.x,
+      targetY: target.y,
+      t: 0,
+      duration: 0.55 + Math.random() * 0.25,
+      color: palette[1],
+      palette
+    });
+  }
+
+  function spawnFireworkBurst(x, y, targetArray, scale = 1, forcedPalette = null, addFlash = false) {
+    const palette = forcedPalette || FW_PALETTES[Math.floor(Math.random() * FW_PALETTES.length)];
+
+    if (addFlash) {
+      fwFlashes.push({
+        x,
+        y,
+        r: 58 * scale,
+        life: 0,
+        maxLife: 0.38,
+        color: palette[0]
+      });
+    }
+
+    // Outer lush starburst peony ring
+    const outerCount = Math.round(38 * scale);
+    for (let i = 0; i < outerCount; i++) {
+      const angle = (Math.PI * 2 * i) / outerCount + (Math.random() - 0.5) * 0.14;
+      const speed = (58 + Math.random() * 78) * scale;
       targetArray.push({
         x,
         y,
+        px: x,
+        py: y,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
         life: 0,
-        maxLife: 0.92 + Math.random() * 0.65,
+        maxLife: 1.05 + Math.random() * 0.65,
         color: palette[i % palette.length],
-        size: (1.5 + Math.random() * 1.6) * scale
+        size: (1.7 + Math.random() * 1.6) * scale,
+        twinkle: Math.random() < 0.45
+      });
+    }
+
+    // Inner bright champagne-gold core ring
+    const innerCount = Math.round(16 * scale);
+    for (let i = 0; i < innerCount; i++) {
+      const angle = (Math.PI * 2 * i) / innerCount + 0.1;
+      const speed = (24 + Math.random() * 34) * scale;
+      targetArray.push({
+        x,
+        y,
+        px: x,
+        py: y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 0,
+        maxLife: 0.78 + Math.random() * 0.4,
+        color: palette[0],
+        size: (1.4 + Math.random() * 1.2) * scale,
+        twinkle: true
       });
     }
   }
@@ -401,22 +474,29 @@
     const ww = snowCanvas.clientWidth || 220;
     const wh = snowCanvas.clientHeight || 280;
 
-    for (let i = 0; i < 3; i++) {
+    // Immediate lush bursts + ascending rockets across left, right & center sky!
+    const spots = [
+      { x: vw * 0.22, y: vh * 0.24 },
+      { x: vw * 0.78, y: vh * 0.22 },
+      { x: vw * 0.50, y: vh * 0.19 },
+      { x: vw * 0.32, y: vh * 0.30 }
+    ];
+
+    spots.forEach((pt, idx) => {
       setTimeout(() => {
-        spawnFireworkBurst(
-          vw * (0.2 + Math.random() * 0.6),
-          vh * (0.14 + Math.random() * 0.26),
-          fwSparks,
-          1.05
-        );
+        if (idx < 2) {
+          spawnFireworkBurst(pt.x, pt.y, fwSparks, 1.05, null, true);
+        } else {
+          launchExteriorRocket(pt.x, pt.y);
+        }
         spawnFireworkBurst(
           ww * (0.2 + Math.random() * 0.6),
           wh * (0.16 + Math.random() * 0.3),
           winFwSparks,
-          0.64
+          0.66
         );
-      }, i * 240);
-    }
+      }, idx * 260);
+    });
   }
 
   function updateAndDrawExterior(dt, nowSec) {
@@ -452,17 +532,12 @@
       extCtx.fill();
     }
 
-    // Ambient New Year fireworks
+    // Frequent festive New Year firework rockets in the opening sky!
     autoFireworkTimer -= dt;
     if (autoFireworkTimer <= 0) {
-      autoFireworkTimer = 2.3 + Math.random() * 2.1;
+      autoFireworkTimer = 0.95 + Math.random() * 0.85;
       if (smoothScroll < 0.42) {
-        spawnFireworkBurst(
-          w * (0.18 + Math.random() * 0.64),
-          h * (0.13 + Math.random() * 0.24),
-          fwSparks,
-          0.95
-        );
+        launchExteriorRocket();
       } else {
         const ww = snowCanvas.clientWidth || 220;
         const wh = snowCanvas.clientHeight || 280;
@@ -470,12 +545,64 @@
           ww * (0.2 + Math.random() * 0.6),
           wh * (0.16 + Math.random() * 0.28),
           winFwSparks,
-          0.56
+          0.58
         );
       }
     }
 
-    // Exterior firework sparks
+    // Ascending firework rockets with sparkling golden comet tails
+    for (let i = fwRockets.length - 1; i >= 0; i--) {
+      const r = fwRockets[i];
+      r.t += dt;
+      const u = clamp01(r.t / r.duration);
+      const ease = 1 - Math.pow(1 - u, 2.2);
+      const prevX = r.x;
+      const prevY = r.y;
+      r.x = r.startX + (r.targetX - r.startX) * u;
+      r.y = r.startY + (r.targetY - r.startY) * ease;
+
+      // Glowing rocket comet trail
+      extCtx.strokeStyle = 'rgba(255, 232, 160, 0.85)';
+      extCtx.lineWidth = 2.2;
+      extCtx.beginPath();
+      extCtx.moveTo(prevX, prevY);
+      extCtx.lineTo(r.x, r.y);
+      extCtx.stroke();
+
+      extCtx.fillStyle = '#fff9d8';
+      extCtx.shadowColor = r.color;
+      extCtx.shadowBlur = 10;
+      extCtx.beginPath();
+      extCtx.arc(r.x, r.y, 2.6, 0, Math.PI * 2);
+      extCtx.fill();
+      extCtx.shadowBlur = 0;
+
+      if (u >= 1) {
+        spawnFireworkBurst(r.targetX, r.targetY, fwSparks, 0.95 + Math.random() * 0.25, r.palette, true);
+        fwRockets.splice(i, 1);
+      }
+    }
+
+    // Explosion bloom flashes
+    for (let i = fwFlashes.length - 1; i >= 0; i--) {
+      const f = fwFlashes[i];
+      f.life += dt;
+      if (f.life >= f.maxLife) {
+        fwFlashes.splice(i, 1);
+        continue;
+      }
+      const a = (1 - f.life / f.maxLife) * 0.42;
+      const rad = f.r * (0.5 + (f.life / f.maxLife) * 0.9);
+      const fg = extCtx.createRadialGradient(f.x, f.y, 0, f.x, f.y, rad);
+      fg.addColorStop(0, `rgba(255, 248, 214, ${a.toFixed(3)})`);
+      fg.addColorStop(1, 'rgba(255, 200, 100, 0)');
+      extCtx.fillStyle = fg;
+      extCtx.beginPath();
+      extCtx.arc(f.x, f.y, rad, 0, Math.PI * 2);
+      extCtx.fill();
+    }
+
+    // Exterior firework sparks with luminous trails & strobe glitter
     for (let i = fwSparks.length - 1; i >= 0; i--) {
       const s = fwSparks[i];
       s.life += dt;
@@ -483,17 +610,30 @@
         fwSparks.splice(i, 1);
         continue;
       }
+      s.px = s.x;
+      s.py = s.y;
       s.x += s.vx * dt;
       s.y += s.vy * dt;
-      s.vy += 42 * dt;
-      s.vx *= 0.975;
-      s.vy *= 0.975;
+      s.vy += 46 * dt;
+      s.vx *= 0.968;
+      s.vy *= 0.968;
 
-      const alpha = Math.pow(1 - s.life / s.maxLife, 1.3);
-      extCtx.globalAlpha = alpha;
+      let alpha = Math.pow(1 - s.life / s.maxLife, 1.25);
+      if (s.twinkle && s.life > s.maxLife * 0.45) {
+        alpha *= 0.45 + 0.55 * Math.sin(nowSec * 36 + i);
+      }
+
+      extCtx.globalAlpha = Math.max(0, alpha);
+      extCtx.strokeStyle = s.color;
+      extCtx.lineWidth = Math.max(1, s.size * 0.7);
+      extCtx.beginPath();
+      extCtx.moveTo(s.px, s.py);
+      extCtx.lineTo(s.x, s.y);
+      extCtx.stroke();
+
       extCtx.fillStyle = s.color;
       extCtx.shadowColor = s.color;
-      extCtx.shadowBlur = 8;
+      extCtx.shadowBlur = 9;
       extCtx.beginPath();
       extCtx.arc(s.x, s.y, s.size * (0.45 + 0.55 * alpha), 0, Math.PI * 2);
       extCtx.fill();
@@ -1357,6 +1497,7 @@
   resizeAll();
   readScrollProgress();
   applyScrollChoreography(0);
-  setTimeout(launchCelebrationVolley, 600);
+  // Launch an immediate opening fireworks spectacle right as the scene loads!
+  launchCelebrationVolley();
   requestAnimationFrame(tick);
 })();
