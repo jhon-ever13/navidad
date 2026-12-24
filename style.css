@@ -173,6 +173,15 @@ body {
   display: block;
 }
 
+.exterior-trees-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
 .r-light {
   animation: twinkle 2.2s ease-in-out infinite alternate;
 }
@@ -876,7 +885,8 @@ body {
   pointer-events: none;
 }
 
-.tree-svg {
+.tree-svg,
+.indoor-tree-canvas {
   width: 100%;
   height: 100%;
   display: block;

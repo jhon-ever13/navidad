@@ -45,6 +45,8 @@
   const dripEls = Array.from(document.querySelectorAll('.drip'));
 
   const exteriorCanvas = document.getElementById('exteriorCanvas');
+  const exteriorTreesCanvas = document.getElementById('exteriorTreesCanvas');
+  const indoorTreeCanvas = document.getElementById('indoorTreeCanvas');
   const snowCanvas = document.getElementById('snowCanvas');
   const fxCanvas = document.getElementById('fxCanvas');
   const lightCanvas = document.getElementById('lightCanvas');
@@ -110,6 +112,7 @@
   let inCandleZone = false;
   let autoTourActive = false;
   let couple3D = null;
+  let treesRenderer = null;
 
   // 'idle' | 'approaching' | 'burning' | 'smoke' | 'cooldown'
   let candleState = 'idle';
@@ -363,6 +366,9 @@
     extBokeh = initBokehPool(14, vw, vh);
     winSnow = initSnowPool(46, ww, wh);
     measureCandleMaxHeight();
+    if (treesRenderer) {
+      treesRenderer.resize();
+    }
     if (couple3D && couple3D.ready) {
       couple3D.resize();
     }
@@ -1384,9 +1390,14 @@
 
     if (smoothScroll < 0.42) {
       updateAndDrawExterior(dt, nowSec);
+      if (treesRenderer) treesRenderer.renderExterior(nowSec);
     }
     if (smoothScroll > 0.25) {
       updateAndDrawWindowSky(dt, nowSec);
+      if (treesRenderer) {
+        const treeGlow = smoothScroll > 0.78 ? lightLevel : 1;
+        treesRenderer.renderIndoor(nowSec, treeGlow);
+      }
       updateAndDrawFx(dt, nowSec);
       drawDynamicLighting(nowSec);
     }
@@ -1491,6 +1502,9 @@
   /* =========================================================
      INITIALIZATION
      ========================================================= */
+  if (window.RealisticTreesRenderer) {
+    treesRenderer = new window.RealisticTreesRenderer(exteriorTreesCanvas, indoorTreeCanvas);
+  }
   if (window.ChristmasCouple3D && charactersCanvas) {
     couple3D = new window.ChristmasCouple3D(charactersCanvas);
   }
