@@ -91,7 +91,7 @@
         powerPreference: 'high-performance'
       });
       const isMob = w < 640;
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMob ? 1.5 : 2));
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMob ? 1.15 : 1.5));
       this.renderer.setSize(w, h, false);
       this.renderer.outputEncoding = THREE.sRGBEncoding;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -254,20 +254,22 @@
       return g;
     }
 
-    /* Fluffy cloud-like fur ring built from soft overlapping puffs */
+    /* Fluffy cloud-like fur ring rendered in ONE single GPU InstancedMesh draw call! */
     createFluffyFurRing(radius, puffRadius, count, material) {
       const THREE = window.THREE;
-      const group = new THREE.Group();
-      const puffGeo = new THREE.SphereGeometry(puffRadius, 10, 8);
+      const puffGeo = new THREE.SphereGeometry(puffRadius, 8, 6);
+      const inst = new THREE.InstancedMesh(puffGeo, material, count);
+      const dummy = new THREE.Object3D();
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2;
-        const puff = new THREE.Mesh(puffGeo, material);
         const jitter = (i % 2 === 0 ? 1 : -1) * puffRadius * 0.14;
-        puff.position.set(Math.cos(a) * radius, jitter, Math.sin(a) * radius);
-        puff.scale.set(1.12, 0.88 + (i % 3) * 0.08, 1.12);
-        group.add(puff);
+        dummy.position.set(Math.cos(a) * radius, jitter, Math.sin(a) * radius);
+        dummy.scale.set(1.12, 0.88 + (i % 3) * 0.08, 1.12);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
       }
-      return group;
+      inst.instanceMatrix.needsUpdate = true;
+      return inst;
     }
 
     /* Smooth bell-shaped tailored winter coat via LatheGeometry */
@@ -967,7 +969,7 @@
       this.camera.aspect = w / Math.max(1, h);
       this.camera.fov = isMob ? 44 : 36;
       this.camera.updateProjectionMatrix();
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMob ? 1.5 : 2));
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMob ? 1.15 : 1.5));
       this.renderer.setSize(w, h, false);
     }
 

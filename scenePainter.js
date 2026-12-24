@@ -29,28 +29,60 @@
       this.houseCtx = houseCanvas ? houseCanvas.getContext('2d') : null;
       this.fireCtx = fireplaceCanvas ? fireplaceCanvas.getContext('2d') : null;
 
-      // Pre-baked glowing light sprite (avoids expensive mobile shadowBlur!)
-      this.glowSprites = this.buildGlowSprites();
+      this.isMobile = window.innerWidth < 640;
+      this.houseW = window.innerWidth;
+      this.houseH = window.innerHeight;
+      this.fireW = 300;
+      this.fireH = 240;
 
-      // Bake static painterly artwork once onto offscreen high-DPI caches
+      // Pre-baked glow & smoke sprites (ZERO per-frame gradients or shadowBlur!)
+      this.glowSprites = this.buildGlowSprites();
+      this.smokeSprite = this.buildSmokeSprite();
+
+      // Bake ONLY exterior house on startup at smart mobile-friendly scale
       this.houseCache = this.bakeExteriorHouse(600, 900);
-      this.fireCache = this.bakeStoneFireplace(380, 320);
+
+      // Defer interior stone fireplace baking until browser idle or user scrolls inside!
+      this.fireCache = null;
+      const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1100));
+      idle(() => this.ensureFireCache());
 
       // Animated chimney smoke particles & hearth fire sparks
       this.chimneyPuffs = [];
-      for (let i = 0; i < 6; i++) {
-        this.chimneyPuffs.push({ phase: i / 6, drift: (i % 2 === 0 ? 1 : -1) * (4 + i * 2) });
+      for (let i = 0; i < 5; i++) {
+        this.chimneyPuffs.push({ phase: i / 5, drift: (i % 2 === 0 ? 1 : -1) * (4 + i * 2) });
       }
       this.hearthSparks = [];
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < (this.isMobile ? 8 : 12); i++) {
         this.hearthSparks.push({
-          phase: i / 12,
+          phase: i / (this.isMobile ? 8 : 12),
           xOff: (Math.sin(i * 3.7) * 0.5) * 78,
           speed: 0.45 + (i % 4) * 0.14
         });
       }
 
       this.resize();
+    }
+
+    ensureFireCache() {
+      if (!this.fireCache) {
+        this.fireCache = this.bakeStoneFireplace(380, 320);
+      }
+      return this.fireCache;
+    }
+
+    buildSmokeSprite() {
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 64;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      g.addColorStop(0, 'rgba(235, 244, 255, 0.85)');
+      g.addColorStop(0.55, 'rgba(218, 232, 248, 0.36)');
+      g.addColorStop(1, 'rgba(210, 228, 248, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 64, 64);
+      return c;
     }
 
     createRng(seed) {
@@ -169,11 +201,12 @@
        BAKE PAINTERLY WINTER COTTAGE EXTERIOR (600x900 SPACE)
        ========================================================= */
     bakeExteriorHouse(w, h) {
+      const bakeScale = this.isMobile ? 1.25 : 1.75;
       const c = document.createElement('canvas');
-      c.width = w * 2;
-      c.height = h * 2;
+      c.width = Math.round(w * bakeScale);
+      c.height = Math.round(h * bakeScale);
       const ctx = c.getContext('2d');
-      ctx.scale(2, 2);
+      ctx.scale(bakeScale, bakeScale);
       const rng = this.createRng(771);
 
       // 1. Distant Twilight Alpine Snow Hills
@@ -624,11 +657,12 @@
        BAKE PAINTERLY RUSTIC STONE & WOOD FIREPLACE (380x320)
        ========================================================= */
     bakeStoneFireplace(w, h) {
+      const bakeScale = this.isMobile ? 1.3 : 1.75;
       const c = document.createElement('canvas');
-      c.width = w * 2;
-      c.height = h * 2;
+      c.width = Math.round(w * bakeScale);
+      c.height = Math.round(h * bakeScale);
       const ctx = c.getContext('2d');
-      ctx.scale(2, 2);
+      ctx.scale(bakeScale, bakeScale);
       const rng = this.createRng(919);
 
       // 1. Dark Mortar Masonry Body
@@ -842,23 +876,23 @@
     }
 
     resize() {
-      const isMobile = window.innerWidth < 640;
-      const dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
+      this.isMobile = window.innerWidth < 640;
+      const dpr = Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.25 : 1.75);
 
       if (this.houseCanvas && this.houseCtx) {
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
-        this.houseCanvas.width = Math.round(vw * dpr);
-        this.houseCanvas.height = Math.round(vh * dpr);
+        this.houseW = window.innerWidth;
+        this.houseH = window.innerHeight;
+        this.houseCanvas.width = Math.round(this.houseW * dpr);
+        this.houseCanvas.height = Math.round(this.houseH * dpr);
         this.houseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
 
       if (this.fireCanvas && this.fireCtx) {
         const rect = this.fireCanvas.getBoundingClientRect();
-        const fw = Math.max(180, Math.round(rect.width || 300));
-        const fh = Math.max(150, Math.round(rect.height || 240));
-        this.fireCanvas.width = Math.round(fw * dpr);
-        this.fireCanvas.height = Math.round(fh * dpr);
+        this.fireW = Math.max(180, Math.round(rect.width || 300));
+        this.fireH = Math.max(150, Math.round(rect.height || 240));
+        this.fireCanvas.width = Math.round(this.fireW * dpr);
+        this.fireCanvas.height = Math.round(this.fireH * dpr);
         this.fireCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
     }
@@ -866,36 +900,30 @@
     /* Render painterly winter cottage + live twinkling lights, glowing lanterns & rising smoke */
     renderExterior(nowSec) {
       if (!this.houseCanvas || !this.houseCtx) return;
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
+      const vw = this.houseW;
+      const vh = this.houseH;
       const ctx = this.houseCtx;
       ctx.clearRect(0, 0, vw, vh);
 
-      // Exact xMidYMid slice projection (600x900) matching treesPainter.js to the pixel!
       const scale = Math.max(vw / 600, vh / 900);
       const ox = (vw - 600 * scale) * 0.5;
       const oy = (vh - 900 * scale) * 0.5;
 
-      // 1. Soft animated chimney smoke puffs rising behind the roof
+      // 1. Pre-baked sprite chimney smoke (ZERO gradients per frame!)
       for (const puff of this.chimneyPuffs) {
         const t = (nowSec * 0.22 + puff.phase) % 1;
         const px = ox + (431 + Math.sin(t * 4) * 8 + t * puff.drift) * scale;
         const py = oy + (280 - t * 92) * scale;
         const r = (10 + t * 22) * scale;
-        const a = Math.sin(t * Math.PI) * 0.34;
-        const g = ctx.createRadialGradient(px, py, 1, px, py, r);
-        g.addColorStop(0, `rgba(235, 244, 255, ${a.toFixed(3)})`);
-        g.addColorStop(1, 'rgba(210, 228, 248, 0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(px, py, r, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = Math.sin(t * Math.PI) * 0.36;
+        ctx.drawImage(this.smokeSprite, px - r, py - r, r * 2, r * 2);
       }
+      ctx.globalAlpha = 1;
 
-      // 2. Draw cached high-DPI painterly timber & stone cottage
+      // 2. Draw cached painterly timber & stone cottage
       ctx.drawImage(this.houseCache.canvas, ox, oy, 600 * scale, 900 * scale);
 
-      // 3. Live twinkling roofline & porch fairy lights + warm lantern halos (zero shadowBlur!)
+      // 3. Live twinkling roofline & porch fairy lights + warm lantern halos
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
 
@@ -924,17 +952,16 @@
     /* Render painterly stone fireplace + live dancing flames, embers, mantel candles & ticking clock */
     renderFireplace(nowSec) {
       if (!this.fireCanvas || !this.fireCtx) return;
-      const rect = this.fireCanvas.getBoundingClientRect();
-      const fw = rect.width || 300;
-      const fh = rect.height || 240;
+      const fireCache = this.ensureFireCache();
+      const fw = this.fireW;
+      const fh = this.fireH;
       const ctx = this.fireCtx;
       ctx.clearRect(0, 0, fw, fh);
 
-      // 1. Cached stone fireplace masonry & mantel
-      ctx.drawImage(this.fireCache.canvas, 0, 0, fw, fh);
+      ctx.drawImage(fireCache.canvas, 0, 0, fw, fh);
 
-      const sx = fw / this.fireCache.w;
-      const sy = fh / this.fireCache.h;
+      const sx = fw / fireCache.w;
+      const sy = fh / fireCache.h;
 
       // 2. Live ticking hands on the vintage midnight clock
       ctx.save();

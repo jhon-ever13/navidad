@@ -121,6 +121,11 @@
   let pageHidden = false;
   let lastResizeW = 0;
   let lastResizeH = 0;
+  let viewW = window.innerWidth;
+  let viewH = window.innerHeight;
+  let winW = 220;
+  let winH = 280;
+  let bokehCleared = false;
   let prevSmoothScroll = 0;
 
   // 'idle' | 'approaching' | 'burning' | 'smoke' | 'cooldown'
@@ -166,21 +171,43 @@
   let trailSparkAccum = 0;
   let autoFireworkTimer = 0.7;
 
-  /* Pre-baked soft radial snowflake bokeh sprite for fast 60fps foreground depth */
-  const bokehFlakeSprite = (() => {
+  /* Pre-baked radial sprites (eliminates ~50+ createRadialGradient calls per frame!) */
+  const makeRadialSprite = (stops) => {
     const c = document.createElement('canvas');
     c.width = 64;
     c.height = 64;
     const ctx = c.getContext('2d');
-    const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-    g.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
-    g.addColorStop(0.35, 'rgba(228, 242, 255, 0.56)');
-    g.addColorStop(0.72, 'rgba(195, 224, 255, 0.16)');
-    g.addColorStop(1, 'rgba(180, 215, 255, 0)');
+    const g = ctx.createRadialGradient(32, 32, 1, 32, 32, 30);
+    stops.forEach(([pos, col]) => g.addColorStop(pos, col));
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 64);
     return c;
-  })();
+  };
+
+  const bokehFlakeSprite = makeRadialSprite([
+    [0, 'rgba(255, 255, 255, 0.92)'],
+    [0.35, 'rgba(228, 242, 255, 0.56)'],
+    [0.72, 'rgba(195, 224, 255, 0.16)'],
+    [1, 'rgba(180, 215, 255, 0)']
+  ]);
+
+  const goldBokehSprite = makeRadialSprite([
+    [0, 'rgba(255, 228, 152, 0.9)'],
+    [0.5, 'rgba(255, 198, 96, 0.35)'],
+    [1, 'rgba(255, 180, 64, 0)']
+  ]);
+
+  const dustMoteSprite = makeRadialSprite([
+    [0, 'rgba(255, 242, 190, 0.98)'],
+    [0.45, 'rgba(255, 185, 82, 0.52)'],
+    [1, 'rgba(255, 140, 40, 0)']
+  ]);
+
+  const smokePuffSprite = makeRadialSprite([
+    [0, 'rgba(235, 238, 244, 0.95)'],
+    [0.45, 'rgba(198, 204, 212, 0.52)'],
+    [1, 'rgba(160, 168, 178, 0)']
+  ]);
 
   /* =========================================================
      WEB AUDIO CHRISTMAS & NEW YEAR MUSIC BOX
@@ -396,7 +423,9 @@
     lastResizeH = vh;
 
     const isMobile = vw < 640;
-    const dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.75);
+    viewW = vw;
+    viewH = vh;
 
     [exteriorCanvas, fxCanvas, lightCanvas, bokehSnowCanvas].forEach((c) => {
       c.width = Math.round(vw * dpr);
@@ -408,16 +437,16 @@
     bokehCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const winRect = snowCanvas.getBoundingClientRect();
-    const ww = Math.max(120, Math.round(winRect.width || 220));
-    const wh = Math.max(160, Math.round(winRect.height || 280));
-    snowCanvas.width = Math.round(ww * dpr);
-    snowCanvas.height = Math.round(wh * dpr);
+    winW = Math.max(120, Math.round(winRect.width || 220));
+    winH = Math.max(160, Math.round(winRect.height || 280));
+    snowCanvas.width = Math.round(winW * dpr);
+    snowCanvas.height = Math.round(winH * dpr);
     snowCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    extSnow = initSnowPool(isMobile ? 48 : 72, vw, vh);
-    extBokeh = initBokehPool(isMobile ? 10 : 14, vw, vh);
-    fgBokehSnow = initFgBokehSnow(isMobile ? 14 : 22, vw, vh);
-    winSnow = initSnowPool(isMobile ? 32 : 46, ww, wh);
+    extSnow = initSnowPool(isMobile ? 42 : 68, vw, vh);
+    extBokeh = initBokehPool(isMobile ? 8 : 14, vw, vh);
+    fgBokehSnow = initFgBokehSnow(isMobile ? 12 : 20, vw, vh);
+    winSnow = initSnowPool(isMobile ? 26 : 42, winW, winH);
     measureCandleMaxHeight();
     if (sceneRenderer) {
       sceneRenderer.resize();
@@ -432,14 +461,18 @@
 
   /* Foreground 3D-Depth Bokeh Snowflakes accelerating radially as camera zooms into the house */
   function updateAndDrawFgBokehSnow(dt, nowSec, scrollDelta) {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = viewW;
+    const h = viewH;
     const fadeOut = 1 - clamp01((smoothScroll - 0.32) / 0.14);
 
     if (fadeOut <= 0.01) {
-      bokehCtx.clearRect(0, 0, w, h);
+      if (!bokehCleared) {
+        bokehCtx.clearRect(0, 0, w, h);
+        bokehCleared = true;
+      }
       return;
     }
+    bokehCleared = false;
 
     bokehCtx.clearRect(0, 0, w, h);
     const cx = w * 0.5;
@@ -621,7 +654,7 @@
       extCtx.fill();
     }
 
-    // Soft floating warm golden bokeh orbs
+    // Soft floating warm golden bokeh orbs (pre-baked sprite: ZERO gradients per frame!)
     for (const b of extBokeh) {
       b.y += b.vy * dt;
       b.x += Math.sin(nowSec * 0.7 + b.phase) * 6 * dt;
@@ -629,14 +662,10 @@
         b.y = h + b.r;
         b.x = Math.random() * w;
       }
-      const g = extCtx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r);
-      g.addColorStop(0, `rgba(255, 224, 146, ${b.alpha})`);
-      g.addColorStop(1, 'rgba(255, 190, 80, 0)');
-      extCtx.fillStyle = g;
-      extCtx.beginPath();
-      extCtx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-      extCtx.fill();
+      extCtx.globalAlpha = b.alpha;
+      extCtx.drawImage(goldBokehSprite, b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
     }
+    extCtx.globalAlpha = 1;
 
     // Frequent festive New Year firework rockets in the opening sky!
     autoFireworkTimer -= dt;
@@ -768,8 +797,8 @@
   }
 
   function updateAndDrawWindowSky(dt, nowSec) {
-    const w = snowCanvas.clientWidth || 220;
-    const h = snowCanvas.clientHeight || 280;
+    const w = winW;
+    const h = winH;
     snowCtx.clearRect(0, 0, w, h);
 
     for (let i = 0; i < 14; i++) {
@@ -1216,11 +1245,12 @@
      FX CANVAS (GOLDEN DUST MOTES, SPARKS & BURNOUT SMOKE)
      ========================================================= */
   function updateAndDrawFx(dt, nowSec) {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = viewW;
+    const h = viewH;
     fxCtx.clearRect(0, 0, w, h);
 
-    if (dustMotes.length < 30 && smoothScroll > 0.42 && Math.random() < 0.22) {
+    const maxDust = w < 640 ? 18 : 28;
+    if (dustMotes.length < maxDust && smoothScroll > 0.42 && Math.random() < 0.2) {
       dustMotes.push({
         x: Math.random() * w,
         y: h * (0.25 + Math.random() * 0.65),
@@ -1247,16 +1277,9 @@
       const visibility = inCandleZone
         ? Math.max(0.08, lightLevel)
         : clamp01((smoothScroll - 0.42) / 0.16);
-      const alpha = fade * 0.6 * visibility;
-
-      const grad = fxCtx.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r * 3.2);
-      grad.addColorStop(0, `rgba(255, 240, 185, ${alpha.toFixed(3)})`);
-      grad.addColorStop(0.45, `rgba(255, 185, 82, ${(alpha * 0.55).toFixed(3)})`);
-      grad.addColorStop(1, 'rgba(255, 140, 40, 0)');
-      fxCtx.fillStyle = grad;
-      fxCtx.beginPath();
-      fxCtx.arc(m.x, m.y, m.r * 3.2, 0, Math.PI * 2);
-      fxCtx.fill();
+      const rad = m.r * 3.2;
+      fxCtx.globalAlpha = fade * 0.62 * visibility;
+      fxCtx.drawImage(dustMoteSprite, m.x - rad, m.y - rad, rad * 2, rad * 2);
     }
 
     for (let i = candleSparks.length - 1; i >= 0; i--) {
@@ -1272,13 +1295,9 @@
       s.vx *= 0.96;
 
       const alpha = 1 - s.life / s.maxLife;
-      fxCtx.fillStyle = `rgba(255, 224, 132, ${alpha.toFixed(3)})`;
-      fxCtx.shadowColor = 'rgba(255, 128, 22, 0.9)';
-      fxCtx.shadowBlur = 8;
-      fxCtx.beginPath();
-      fxCtx.arc(s.x, s.y, s.size * alpha, 0, Math.PI * 2);
-      fxCtx.fill();
-      fxCtx.shadowBlur = 0;
+      const rad = s.size * 3.0 * alpha;
+      fxCtx.globalAlpha = alpha;
+      fxCtx.drawImage(dustMoteSprite, s.x - rad, s.y - rad, rad * 2, rad * 2);
     }
 
     for (let i = smokePuffs.length - 1; i >= 0; i--) {
@@ -1295,17 +1314,10 @@
 
       const fadeIn = Math.min(1, progress * 5);
       const fadeOut = Math.pow(1 - progress, 1.45);
-      const a = p.alpha * fadeIn * fadeOut;
-
-      const grad = fxCtx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.radius);
-      grad.addColorStop(0, `rgba(235, 238, 244, ${(a * 1.15).toFixed(3)})`);
-      grad.addColorStop(0.45, `rgba(198, 204, 212, ${(a * 0.65).toFixed(3)})`);
-      grad.addColorStop(1, 'rgba(160, 168, 178, 0)');
-      fxCtx.fillStyle = grad;
-      fxCtx.beginPath();
-      fxCtx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-      fxCtx.fill();
+      fxCtx.globalAlpha = p.alpha * fadeIn * fadeOut * 1.15;
+      fxCtx.drawImage(smokePuffSprite, p.x - p.radius, p.y - p.radius, p.radius * 2, p.radius * 2);
     }
+    fxCtx.globalAlpha = 1;
   }
 
   /* =========================================================
